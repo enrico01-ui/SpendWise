@@ -7,6 +7,7 @@ from app.parser.text import normalize_idr, normalize_text, split_lines
 
 
 MONEY = re.compile(r"\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d{4,}")
+SPACED_THOUSANDS = re.compile(r"(?<=\d)([.,])\s+(?=\d{3}(?!\d))")
 SKIP_WORDS = ("SUBTOTAL", "ITEM", "QTY")
 PAY_WORD = re.compile(r"\bBAYAR\b")
 
@@ -50,6 +51,7 @@ def parse_total(raw_text: str) -> int | None:
     """Extract the final amount payable as integer rupiah."""
     candidates = []
     for line in split_lines(raw_text):
+        line = SPACED_THOUSANDS.sub(r"\1", line)
         upper = line.upper()
         if "TOTAL" not in upper and not PAY_WORD.search(upper):
             continue
