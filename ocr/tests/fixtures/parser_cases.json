@@ -102,6 +102,18 @@
     }
   },
   {
+    "name": "cord_0001-total-spaced-thousands",
+    "raw_text": "TOTAL 85, 000\nCHANGE 15,000",
+    "expected": { "total": 85000 },
+    "note": "potongan OCR asli cord_0001; OCR menyisipkan spasi di '85, 000'"
+  },
+  {
+    "name": "cord_0006-total-spaced-thousands",
+    "raw_text": "Total 38. 000\nKembali 12. 000",
+    "expected": { "total": 38000 },
+    "note": "potongan OCR asli cord_0006"
+  },
+  {
     "name": "r001-grand-total",
     "raw_text": "| | |\n| | |\nIN\n| |!\ni _..\n| ; OP\nj BANGOR\n= |\nBurger Bangor - Penggilingan\nJalan Raya Penggilingan No.37,\nPenggilingan, Cakung, Jakarta\nTimur\nP66290828-00058 |\ndna! om... 21.51 1\nke Karyawan ΓÇö : SPV Penggilingan |\nΓÇö_ Take Away ΓÇö | |\nCreany Garlic Cheese |\n} j | 1x Rp22, 727 Rp22.7216 |\nIu a BBQ Smoked Beef\na ee Rp27.272 |\n3 > Hi Ba NN\nre ae | Subtotal: -Rp50.000 |\nia | ize Total ┬╗ Rp30.000\n(mp f | Pajak : Rp6.000 |\n2 1 Grand Total + Ro55.000 |\n! Gopay : Rp55.000 k\n; Jika ada keluhan jangan ragu :\nF untuk menghubungi kami. Terima\n, Kasih\n| Whatsapp: 08667007116\nInstagram : @burgerbangor\nWebsite 3 WWW. fe\nburgerbangorindonesi ΓÇö\na.com | ae",
     "expected": { "total": 55000 }
@@ -137,5 +149,137 @@
     "name": "r012-grand-total",
     "raw_text": "ne aE\nSUS H! es\nSUSHI HIRO PALEMBANG ICON\nPALEMBANG ICON MALL\n027115649319\nTABLE:3\nee REGULAR\nCasnter :Amir POS: POSO3\nRept# :SHICP202213104 04/08/2022 19:16\n1 CHICKEN KATSU CURRY DON 55,000\n2 CHUKA TIDAKO 100,000\n1 EMPIRE ROLL 130,000\n3 GYOZA MISO SOUP 75,000\n1 ICE OCHA 6,000\n1 INART SALMON SALAD 35,000\n1 INARE SALMON VOLCANO 40,000\n> INARI TAHAGO SPICY 70,000 a\n2 INARI TUNA SPICY SALAD 70,000 |\n1 LOBSTER GURATAN 240,000\n1 MINERAL WATER 16,000\n+ SAKURA BLOOM 45 ,000\n1 SALMON CHEESE ROLL 130,000\nTRAWBERRY TEA 35,000\nPICAL BLUSH 45,000\n(BTOTAL 1,096,000\nService 82,200\nPB! 117,820\nTOTAL 1,296,020\nTotal item: 15 Total Aty: 20\nPreSettlemant Bill\n04/08/2022 19:16",
     "expected": { "total": 1296020 }
+  },
+  {
+    "name": "r003-date-iso",
+    "raw_text": "Wakty Pemesanan: 2023-03-22 15:33:17\nWaktu 2023 03.22 15:33:53",
+    "expected": { "date": "2023-03-22" },
+    "note": "potongan OCR asli r003; format ISO"
+  },
+  {
+    "name": "r007-date-two-digit-year",
+    "raw_text": "Razz coffee nongki\nKaktu or 27/03/25",
+    "expected": { "date": "2025-03-27" },
+    "note": "potongan OCR asli r007; hari dulu dan tahun dua digit"
+  },
+  {
+    "name": "r009-date-in-parentheses",
+    "raw_text": "na 1G301F3V5-(07/10/2017 12:22:55)-CA) |\nMI 07.10.17-12:23 2.1.10 M490354/ROSA/O1 | mana",
+    "expected": { "date": "2017-10-07" },
+    "note": "potongan OCR asli r009; tanggal di dalam tanda kurung"
+  },
+  {
+    "name": "r011-date-short",
+    "raw_text": "= ben Time 3 6/4/23 16153",
+    "expected": { "date": "2023-04-06" },
+    "note": "potongan OCR asli r011; 6/4/23 dibaca 6 April 2023 (hari dulu)"
+  },
+  {
+    "name": "r012-date-slashes",
+    "raw_text": "Rept# :SHICP202213104 04/08/2022 19:16",
+    "expected": { "date": "2022-08-04" },
+    "note": "potongan OCR asli r012"
+  },
+  {
+    "name": "r010-date-not-a-version-number",
+    "raw_text": "19.10, 17-12:56 2.1.10 9937/HURUL JA/02",
+    "expected": { "date": null },
+    "note": "potongan OCR asli r010; tanggal asli 2017-10-19 tidak terbaca, dan '2.1.10' (versi mesin kasir) tidak boleh dianggap tanggal"
+  },
+  {
+    "name": "synthetic-date-month-abbreviation-id",
+    "raw_text": "Transaksi : 29 Jun 2026, 21.51",
+    "expected": { "date": "2026-06-29" },
+    "note": "baris tercetak di struk r001 (bukan hasil OCR); nama bulan singkat"
+  },
+  {
+    "name": "synthetic-date-month-full-id",
+    "raw_text": "Tgl: 17 Agustus 2025 10:20",
+    "expected": { "date": "2025-08-17" },
+    "note": "sintetis; nama bulan lengkap berbahasa Indonesia"
+  },
+  {
+    "name": "synthetic-date-mei",
+    "raw_text": "Tanggal 05 Mei 2025",
+    "expected": { "date": "2025-05-05" },
+    "note": "sintetis; 'Mei' (Indonesia), bukan 'May'"
+  },
+  {
+    "name": "synthetic-date-month-first-english",
+    "raw_text": "Printed Mar 05, 2025 8:15:02 PM",
+    "expected": { "date": "2025-03-05" },
+    "note": "sintetis; bulan dulu (format Inggris)"
+  },
+  {
+    "name": "r006-date-invalid-day",
+    "raw_text": "(ate + 43-04-2025 17:05",
+    "note": "potongan OCR asli r006; tanggal asli 2025-04-12, OCR membaca hari 43; parser tidak boleh mengarang tanggal",
+    "expected": { "date": null }
+  },
+  {
+    "name": "r001-merchant-logo-fragment",
+    "raw_text": "| | |\n| | |\nIN\n| |!\ni _..\n| ; OP\nj BANGOR\n= |\nBurger Bangor - Penggilingan\nJalan Raya Penggilingan No.37,\nPenggilingan, Cakung, Jakarta\nTimur\nP66290828-00058 |",
+    "expected": { "merchant": "BURGER BANGOR" },
+    "note": "potongan OCR asli r001; baris logo 'j BANGOR' muncul sebelum nama, cabang setelah ' - ' dibuang"
+  },
+  {
+    "name": "r004-merchant-not-printed",
+    "raw_text": "Date 1 ΓÇö\ntahta 1e-lor2oz1 / 16:18\nΓÇ£a\nBAKED NORWEGTAN SALMON\n1 X 132,000 132,000\nGRILLED CHICKEN\n1 X 70,000 70,000",
+    "expected": { "merchant": null },
+    "note": "potongan OCR asli r004; struk tidak mencetak merchant, nama menu di bawah header tidak boleh dijadikan merchant"
+  },
+  {
+    "name": "r007-merchant-lowercase-header",
+    "raw_text": "Razz coffee nongki\njln Sisingamangaraja no 185\n6282168799810\nΓÇ£Tagihan Sementara--- 7\nNo. Tagihan\n: Tagihan |\n-┬╗ Tempat 3 _\nKaktu or 27/03/25",
+    "expected": { "merchant": "RAZZ COFFEE NONGKI" },
+    "note": "potongan OCR asli r007; nama huruf kecil dijadikan kapital, baris alamat dilewati"
+  },
+  {
+    "name": "r009-merchant-brand-in-footer",
+    "raw_text": "MAYJEN SUNGKONO- STDOARUO/ 0318076278\nBANK MANDIRI\nSTRUK PEMBELIAN LISTRIK PRABAYAR\nTERIMA KASIH, SELAMAT BELANJA KEMBALI\n===:== LAYANAN KONSUMEN INDOMARET ------\nSMS 0816 500 580 CALL 1500580",
+    "expected": { "merchant": "INDOMARET" },
+    "note": "potongan OCR asli r009; header hanya kode cabang dan slip bank, merek ada di footer (aturan LABELING.md)"
+  },
+  {
+    "name": "r010-merchant-brand-in-footer",
+    "raw_text": "PLUS PAMEKASAN/009 0324331271\nJL.JOKO TOLE NO.22, PAMEKASAN MADURA, PAME\nKASAN, 69321\n19.10, 17-12:56 2.1.10 9937/HURUL JA/02\n| GRNIER M.COOL FOAM5O 2 19900 39,800\nPLASTIK KCL 1 1 1\n====== LAYANAN KONSUMEN INDOMARET -----:\nSMS 0816 500 580 CALL 1500580",
+    "expected": { "merchant": "INDOMARET" },
+    "note": "potongan OCR asli r010; header hanya 'PLUS PAMEKASAN/009', merek di footer"
+  },
+  {
+    "name": "r012-merchant-brand-and-outlet",
+    "raw_text": "ne aE\nSUS H! es\nSUSHI HIRO PALEMBANG ICON\nPALEMBANG ICON MALL\n027115649319\nTABLE:3\nee REGULAR\nCasnter :Amir POS: POSO3\nRept# :SHICP202213104 04/08/2022 19:16",
+    "expected": { "merchant": "SUSHI HIRO" },
+    "note": "potongan OCR asli r012; lokasi 'PALEMBANG ICON' setelah nama merek dibuang"
+  },
+  {
+    "name": "r011-merchant-ocr-typo",
+    "raw_text": "Imperial Kitchen & biMsuM\nImperial puta Mall\njy A. YAN Melayu\ntug Blok E\nti 1 42028\nGuest check\nee 004\nFe Ae Check: 0002\nover +B\n= ben Time 3 6/4/23 16153",
+    "expected": { "merchant": "IMPERIAL KITCHEN & BIMSUM" },
+    "note": "potongan OCR asli r011; OCR menulis 'biMsuM', label asli 'IMPERIAL KITCHEN & DIMSUM' (kemiripan di atas 0,8 jadi tetap benar di eval)"
+  },
+  {
+    "name": "synthetic-merchant-skips-address-phone-npwp",
+    "raw_text": "JL. RAYA SERPONG 12\nTELP 021-5551234\nNPWP 01.234.567.8-901.000\nWARUNG MAKAN SEDERHANA\n08/11/26 12:10\nNASI AYAM 1 25.000",
+    "expected": { "merchant": "WARUNG MAKAN SEDERHANA" },
+    "note": "sintetis; baris alamat, telepon, dan NPWP dilewati"
+  },
+  {
+    "name": "synthetic-merchant-branch-after-dash",
+    "raw_text": "TOKO BERKAH - CABANG BEKASI\n08/11/26 09:00",
+    "expected": { "merchant": "TOKO BERKAH" },
+    "note": "sintetis; cabang setelah tanda hubung dibuang"
+  },
+  {
+    "name": "synthetic-merchant-ignores-table-noise",
+    "raw_text": "| 4 TOKO SINAR MAS |\n08/11/26 10:00",
+    "expected": { "merchant": "TOKO SINAR MAS" },
+    "note": "sintetis; garis tabel dan angka sisa di tepi baris dibuang"
+  },
+  {
+    "name": "synthetic-merchant-header-missing",
+    "raw_text": "08/11/26 14:32\nAQUA 600ML 2 7.000\nTOTAL 7.000",
+    "expected": { "merchant": null },
+    "note": "sintetis; header berhenti di baris tanggal pertama, nama barang tidak boleh jadi merchant"
   }
 ]
