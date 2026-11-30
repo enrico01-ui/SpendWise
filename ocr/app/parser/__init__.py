@@ -1,6 +1,8 @@
-import re
 """Receipt field parsing scaffold and result types."""
 
+import datetime
+import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from app.parser.text import normalize_idr, normalize_text, split_lines
@@ -10,6 +12,36 @@ MONEY = re.compile(r"\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d{4,}")
 SPACED_THOUSANDS = re.compile(r"(?<=\d)([.,])\s+(?=\d{3}(?!\d))")
 SKIP_WORDS = ("SUBTOTAL", "ITEM", "QTY")
 PAY_WORD = re.compile(r"\bBAYAR\b")
+
+# Dates. Years outside this window are rejected, which stops false positives
+# such as a cash register version "2.1.10" being read as the date 2010-01-02.
+MIN_YEAR = 2015
+MAX_YEAR = 2035
+ISO_DATE = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
+NUMERIC_DATE = re.compile(r"\b(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4}|\d{2})\b")
+DAY_MONTH_NAME = re.compile(r"\b(\d{1,2})\s+([A-Za-z]{3,9})\.?,?\s+(\d{4})\b")
+MONTH_NAME_DAY = re.compile(r"\b([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(\d{4})\b")
+# Keys are the first three letters of the month name, in Indonesian or English.
+MONTHS = {
+    "JAN": 1,
+    "FEB": 2,
+    "MAR": 3,
+    "APR": 4,
+    "MEI": 5,
+    "MAY": 5,
+    "JUN": 6,
+    "JUL": 7,
+    "AGU": 8,
+    "AUG": 8,
+    "SEP": 9,
+    "OKT": 10,
+    "OCT": 10,
+    "NOV": 11,
+    "NOP": 11,
+    "DES": 12,
+    "DEC": 12,
+}
+
 
 @dataclass(frozen=True)
 class ParsedItem:
@@ -35,16 +67,48 @@ def parse_merchant(raw_text: str) -> str | None:
     return None
 
 
+def _month_number(name: str) -> int | None:
+    return MONTHS.get(name[:3].upper())
+
+
+def _line_dates(line: str) -> Iterator[tuple[int, int, int]]:
+    """Yield every (year, month, day) candidate found in one line."""
+    for match in ISO_DATE.finditer(line):
+        year, month, day = (int(part) for part in match.groups())
+        yield year, month, day
+    for match in NUMERIC_DATE.finditer(line):
+        day, month, year = (int(part) for part in match.groups())
+        if year < 100:
+            year += 2000
+        yield year, month, day
+    for match in DAY_MONTH_NAME.finditer(line):
+        month_number = _month_number(match.group(2))
+        if month_number:
+            yield int(match.group(3)), month_number, int(match.group(1))
+    for match in MONTH_NAME_DAY.finditer(line):
+        month_number = _month_number(match.group(1))
+        if month_number:
+            yield int(match.group(3)), month_number, int(match.group(2))
+
+
 def parse_date(raw_text: str) -> str | None:
-    """TODO: Extract the transaction date as YYYY-MM-DD, reading dates day-first.
+    """Extract the transaction date as YYYY-MM-DD, reading dates day-first.
 
     Prefer the transaction date over print time; interpret two-digit years as
     20xx, as required by the labeling convention and SPEC purchase-date field.
+    The first valid date in reading order wins. Impossible dates (day 43) and
+    years outside MIN_YEAR..MAX_YEAR are ignored, so an unreadable date gives
+    None instead of an invented one.
     """
-    del raw_text
+    for line in split_lines(raw_text):
+        for year, month, day in _line_dates(line):
+            if not MIN_YEAR <= year <= MAX_YEAR:
+                continue
+            try:
+                return datetime.date(year, month, day).isoformat()
+            except ValueError:
+                continue
     return None
-
-
 
 
 def parse_total(raw_text: str) -> int | None:
@@ -105,3 +169,5 @@ __all__ = [
     "parse_total",
     "split_lines",
 ]
+
+

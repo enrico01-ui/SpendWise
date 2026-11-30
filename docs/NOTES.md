@@ -18,6 +18,7 @@ Tambah satu baris setiap menjalankan evaluasi.
 | 2026-11-27 | baseline-no-parser | none | tesseract | 0/30 (0.0%) | 0/15 (0.0%) | 0/14 (0.0%) | N/A | 2.421 | 30 struk, 0 failures; CER tidak tersedia karena 0 baris memiliki full_text |
 | 2026-11-28 | parser-total | none | tesseract | 9/30 (30.0%) | 0/15 (0.0%) | 0/13 (0.0%) | N/A | 1.936 | parse_total v3; CORD 2/15, struk sendiri 7/15; 13 CORD kosong belum diselidiki |
 | 2026-11-28 | parser-total | none | tesseract | 11/30 (36.7%) | 0/15 (0.0%) | 0/13 (0.0%) | N/A | 1.936 | parse_total v4;  13 CORD kosong sudah diselidiki |
+| 2026-11-30 | parser-date  | none | tesseract | 11/30 (36.7%) | 6/15 (40.0%) | 0/13 (0.0%) | N/A | 1.680 | parse_total v4;  13 CORD kosong sudah diselidiki |
 | | | | | | | | | | |
 
 ## Templat entri

@@ -149,5 +149,71 @@
     "name": "r012-grand-total",
     "raw_text": "ne aE\nSUS H! es\nSUSHI HIRO PALEMBANG ICON\nPALEMBANG ICON MALL\n027115649319\nTABLE:3\nee REGULAR\nCasnter :Amir POS: POSO3\nRept# :SHICP202213104 04/08/2022 19:16\n1 CHICKEN KATSU CURRY DON 55,000\n2 CHUKA TIDAKO 100,000\n1 EMPIRE ROLL 130,000\n3 GYOZA MISO SOUP 75,000\n1 ICE OCHA 6,000\n1 INART SALMON SALAD 35,000\n1 INARE SALMON VOLCANO 40,000\n> INARI TAHAGO SPICY 70,000 a\n2 INARI TUNA SPICY SALAD 70,000 |\n1 LOBSTER GURATAN 240,000\n1 MINERAL WATER 16,000\n+ SAKURA BLOOM 45 ,000\n1 SALMON CHEESE ROLL 130,000\nTRAWBERRY TEA 35,000\nPICAL BLUSH 45,000\n(BTOTAL 1,096,000\nService 82,200\nPB! 117,820\nTOTAL 1,296,020\nTotal item: 15 Total Aty: 20\nPreSettlemant Bill\n04/08/2022 19:16",
     "expected": { "total": 1296020 }
+  },
+  {
+    "name": "r003-date-iso",
+    "raw_text": "Wakty Pemesanan: 2023-03-22 15:33:17\nWaktu 2023 03.22 15:33:53",
+    "expected": { "date": "2023-03-22" },
+    "note": "potongan OCR asli r003; format ISO"
+  },
+  {
+    "name": "r007-date-two-digit-year",
+    "raw_text": "Razz coffee nongki\nKaktu or 27/03/25",
+    "expected": { "date": "2025-03-27" },
+    "note": "potongan OCR asli r007; hari dulu dan tahun dua digit"
+  },
+  {
+    "name": "r009-date-in-parentheses",
+    "raw_text": "na 1G301F3V5-(07/10/2017 12:22:55)-CA) |\nMI 07.10.17-12:23 2.1.10 M490354/ROSA/O1 | mana",
+    "expected": { "date": "2017-10-07" },
+    "note": "potongan OCR asli r009; tanggal di dalam tanda kurung"
+  },
+  {
+    "name": "r011-date-short",
+    "raw_text": "= ben Time 3 6/4/23 16153",
+    "expected": { "date": "2023-04-06" },
+    "note": "potongan OCR asli r011; 6/4/23 dibaca 6 April 2023 (hari dulu)"
+  },
+  {
+    "name": "r012-date-slashes",
+    "raw_text": "Rept# :SHICP202213104 04/08/2022 19:16",
+    "expected": { "date": "2022-08-04" },
+    "note": "potongan OCR asli r012"
+  },
+  {
+    "name": "r010-date-not-a-version-number",
+    "raw_text": "19.10, 17-12:56 2.1.10 9937/HURUL JA/02",
+    "expected": { "date": null },
+    "note": "potongan OCR asli r010; tanggal asli 2017-10-19 tidak terbaca, dan '2.1.10' (versi mesin kasir) tidak boleh dianggap tanggal"
+  },
+  {
+    "name": "synthetic-date-month-abbreviation-id",
+    "raw_text": "Transaksi : 29 Jun 2026, 21.51",
+    "expected": { "date": "2026-06-29" },
+    "note": "baris tercetak di struk r001 (bukan hasil OCR); nama bulan singkat"
+  },
+  {
+    "name": "synthetic-date-month-full-id",
+    "raw_text": "Tgl: 17 Agustus 2025 10:20",
+    "expected": { "date": "2025-08-17" },
+    "note": "sintetis; nama bulan lengkap berbahasa Indonesia"
+  },
+  {
+    "name": "synthetic-date-mei",
+    "raw_text": "Tanggal 05 Mei 2025",
+    "expected": { "date": "2025-05-05" },
+    "note": "sintetis; 'Mei' (Indonesia), bukan 'May'"
+  },
+  {
+    "name": "synthetic-date-month-first-english",
+    "raw_text": "Printed Mar 05, 2025 8:15:02 PM",
+    "expected": { "date": "2025-03-05" },
+    "note": "sintetis; bulan dulu (format Inggris)"
+  },
+  {
+    "name": "r006-date-invalid-day",
+    "raw_text": "(ate + 43-04-2025 17:05",
+    "note": "potongan OCR asli r006; tanggal asli 2025-04-12, OCR membaca hari 43; parser tidak boleh mengarang tanggal",
+    "expected": { "date": null }
   }
 ]
