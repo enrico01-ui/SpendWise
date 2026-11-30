@@ -85,6 +85,16 @@ Salin blok ini untuk setiap eksperimen baru.
 - Keputusan: v1 dipertahankan. Tidak menambah aturan khusus untuk 'GACOAN' atau 'STEAK' karena itu menyetel parser ke data dev, bukan memperbaiki penyebabnya. Penyebabnya ada di kualitas gambar, jadi dicoba lagi setelah preprocessing (F2.3). Catatan: karena yang salah selalu berisi nilai, bukan None, UI review harus menyorot field merchant yang confidence-nya rendah (F3.3).
 - Commit: <hash dari git log --oneline -1>
 
+### 2026-11-30: parse_items
+
+- Yang diubah: menulis parse_items di ocr/app/parser/items.py (ParsedItem ikut pindah ke sana, tetap bisa diimpor dari app.parser). Lima bentuk baris: NAMA QTY TOTAL, NAMA QTY x HARGA (total dihitung qty x harga), NAMA HARGA QTY TOTAL, QTY NAMA TOTAL, dan nama di baris atas diikuti '1 X 132,000 132,000'. Ditambah BBM dua baris ('SHELL SUPER 15.50 L' lalu 'HARGA 15.000/L'). Baris TOTAL, TUNAI, CASH, KEMBALI, CHANGE, PPN, SERVICE, DISKON, dan sejenisnya tidak pernah jadi item. Baris yang tidak cocok bentuk mana pun dilewati, bukan ditebak.
+- Hipotesis: item yang jelas bisa diambil dengan beberapa pola baris; lebih baik kehilangan satu item daripada mengarang item yang membuat validasi total vs item (F3.1) salah menandai error.
+- Perintah atau konfigurasi: pytest (9 kasus xfail di parser_cases.json sekarang lulus, ditambah tests/test_items.py). Tidak ada metrik eval untuk item.
+- Hasil: items 0/9 ke 9/9 pada kasus uji. Itu kasus sintetis, bukan ukuran akurasi di struk nyata.
+- Yang kuamati: pada potongan OCR asli, r012 dan r004 terbaca sebagian (baris dengan noise seperti '> INARI TAHAGO SPICY 70,000' dan 'SAKURA BLOOM 45 ,000' terlewat), r010 terbaca satu item, dan r003 (Mixue) tidak menghasilkan item karena barisnya terpecah di OCR.
+- Keputusan: dipertahankan. Akibatnya jumlah item sering lebih sedikit dari kenyataan, jadi aturan TOTAL_ITEMS_MISMATCH di F3.1 sebaiknya hanya menjadi warning bila daftar item kosong atau sangat tidak lengkap, bukan error yang memblokir Confirm. Putuskan itu di F3.1.
+- Commit: <hash dari git log --oneline -1>
+
 ## Kegagalan berulang
 
 Isi saat kamu menemukan pola di `errors.csv`. Tiga sampai lima penyebab terbanyak akan jadi bagian 'Error analysis' di `docs/EVALUATION.md`.

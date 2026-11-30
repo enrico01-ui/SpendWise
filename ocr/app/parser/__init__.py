@@ -5,6 +5,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+from app.parser.items import ParsedItem, parse_items
 from app.parser.merchant import parse_merchant
 from app.parser.text import normalize_idr, normalize_text, split_lines
 
@@ -42,13 +43,6 @@ MONTHS = {
     "DES": 12,
     "DEC": 12,
 }
-
-
-@dataclass(frozen=True)
-class ParsedItem:
-    name: str
-    qty: float
-    line_total: int
 
 
 @dataclass(frozen=True)
@@ -127,16 +121,6 @@ def parse_total(raw_text: str) -> int | None:
         if is_grand:
             return value
     return candidates[-1][1]
-
-
-def parse_items(raw_text: str) -> list[ParsedItem]:
-    """TODO: Extract purchased item rows with name, quantity, and line total.
-
-    Follow the SPEC items shape; do not treat TUNAI, CASH, KEMBALI, or CHANGE
-    payment lines as purchased items. Return an empty list when none are found.
-    """
-    del raw_text
-    return []
 
 
 def parse_receipt(raw_text: str) -> ParsedFields:
