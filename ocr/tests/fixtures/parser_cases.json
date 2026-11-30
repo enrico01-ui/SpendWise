@@ -215,5 +215,71 @@
     "raw_text": "(ate + 43-04-2025 17:05",
     "note": "potongan OCR asli r006; tanggal asli 2025-04-12, OCR membaca hari 43; parser tidak boleh mengarang tanggal",
     "expected": { "date": null }
+  },
+  {
+    "name": "r001-merchant-logo-fragment",
+    "raw_text": "| | |\n| | |\nIN\n| |!\ni _..\n| ; OP\nj BANGOR\n= |\nBurger Bangor - Penggilingan\nJalan Raya Penggilingan No.37,\nPenggilingan, Cakung, Jakarta\nTimur\nP66290828-00058 |",
+    "expected": { "merchant": "BURGER BANGOR" },
+    "note": "potongan OCR asli r001; baris logo 'j BANGOR' muncul sebelum nama, cabang setelah ' - ' dibuang"
+  },
+  {
+    "name": "r004-merchant-not-printed",
+    "raw_text": "Date 1 ΓÇö\ntahta 1e-lor2oz1 / 16:18\nΓÇ£a\nBAKED NORWEGTAN SALMON\n1 X 132,000 132,000\nGRILLED CHICKEN\n1 X 70,000 70,000",
+    "expected": { "merchant": null },
+    "note": "potongan OCR asli r004; struk tidak mencetak merchant, nama menu di bawah header tidak boleh dijadikan merchant"
+  },
+  {
+    "name": "r007-merchant-lowercase-header",
+    "raw_text": "Razz coffee nongki\njln Sisingamangaraja no 185\n6282168799810\nΓÇ£Tagihan Sementara--- 7\nNo. Tagihan\n: Tagihan |\n-┬╗ Tempat 3 _\nKaktu or 27/03/25",
+    "expected": { "merchant": "RAZZ COFFEE NONGKI" },
+    "note": "potongan OCR asli r007; nama huruf kecil dijadikan kapital, baris alamat dilewati"
+  },
+  {
+    "name": "r009-merchant-brand-in-footer",
+    "raw_text": "MAYJEN SUNGKONO- STDOARUO/ 0318076278\nBANK MANDIRI\nSTRUK PEMBELIAN LISTRIK PRABAYAR\nTERIMA KASIH, SELAMAT BELANJA KEMBALI\n===:== LAYANAN KONSUMEN INDOMARET ------\nSMS 0816 500 580 CALL 1500580",
+    "expected": { "merchant": "INDOMARET" },
+    "note": "potongan OCR asli r009; header hanya kode cabang dan slip bank, merek ada di footer (aturan LABELING.md)"
+  },
+  {
+    "name": "r010-merchant-brand-in-footer",
+    "raw_text": "PLUS PAMEKASAN/009 0324331271\nJL.JOKO TOLE NO.22, PAMEKASAN MADURA, PAME\nKASAN, 69321\n19.10, 17-12:56 2.1.10 9937/HURUL JA/02\n| GRNIER M.COOL FOAM5O 2 19900 39,800\nPLASTIK KCL 1 1 1\n====== LAYANAN KONSUMEN INDOMARET -----:\nSMS 0816 500 580 CALL 1500580",
+    "expected": { "merchant": "INDOMARET" },
+    "note": "potongan OCR asli r010; header hanya 'PLUS PAMEKASAN/009', merek di footer"
+  },
+  {
+    "name": "r012-merchant-brand-and-outlet",
+    "raw_text": "ne aE\nSUS H! es\nSUSHI HIRO PALEMBANG ICON\nPALEMBANG ICON MALL\n027115649319\nTABLE:3\nee REGULAR\nCasnter :Amir POS: POSO3\nRept# :SHICP202213104 04/08/2022 19:16",
+    "expected": { "merchant": "SUSHI HIRO" },
+    "note": "potongan OCR asli r012; lokasi 'PALEMBANG ICON' setelah nama merek dibuang"
+  },
+  {
+    "name": "r011-merchant-ocr-typo",
+    "raw_text": "Imperial Kitchen & biMsuM\nImperial puta Mall\njy A. YAN Melayu\ntug Blok E\nti 1 42028\nGuest check\nee 004\nFe Ae Check: 0002\nover +B\n= ben Time 3 6/4/23 16153",
+    "expected": { "merchant": "IMPERIAL KITCHEN & BIMSUM" },
+    "note": "potongan OCR asli r011; OCR menulis 'biMsuM', label asli 'IMPERIAL KITCHEN & DIMSUM' (kemiripan di atas 0,8 jadi tetap benar di eval)"
+  },
+  {
+    "name": "synthetic-merchant-skips-address-phone-npwp",
+    "raw_text": "JL. RAYA SERPONG 12\nTELP 021-5551234\nNPWP 01.234.567.8-901.000\nWARUNG MAKAN SEDERHANA\n08/11/26 12:10\nNASI AYAM 1 25.000",
+    "expected": { "merchant": "WARUNG MAKAN SEDERHANA" },
+    "note": "sintetis; baris alamat, telepon, dan NPWP dilewati"
+  },
+  {
+    "name": "synthetic-merchant-branch-after-dash",
+    "raw_text": "TOKO BERKAH - CABANG BEKASI\n08/11/26 09:00",
+    "expected": { "merchant": "TOKO BERKAH" },
+    "note": "sintetis; cabang setelah tanda hubung dibuang"
+  },
+  {
+    "name": "synthetic-merchant-ignores-table-noise",
+    "raw_text": "| 4 TOKO SINAR MAS |\n08/11/26 10:00",
+    "expected": { "merchant": "TOKO SINAR MAS" },
+    "note": "sintetis; garis tabel dan angka sisa di tepi baris dibuang"
+  },
+  {
+    "name": "synthetic-merchant-header-missing",
+    "raw_text": "08/11/26 14:32\nAQUA 600ML 2 7.000\nTOTAL 7.000",
+    "expected": { "merchant": null },
+    "note": "sintetis; header berhenti di baris tanggal pertama, nama barang tidak boleh jadi merchant"
   }
 ]

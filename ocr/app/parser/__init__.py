@@ -5,6 +5,7 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
+from app.parser.merchant import parse_merchant
 from app.parser.text import normalize_idr, normalize_text, split_lines
 
 
@@ -56,15 +57,6 @@ class ParsedFields:
     date: str | None = None
     total: int | None = None
     items: list[ParsedItem] = field(default_factory=list)
-
-
-def parse_merchant(raw_text: str) -> str | None:
-    """TODO: Extract the top merchant as uppercase, excluding branch and address.
-
-    Follow the SPEC merchant field; return None if the merchant is unreadable.
-    """
-    del raw_text
-    return None
 
 
 def _month_number(name: str) -> int | None:
