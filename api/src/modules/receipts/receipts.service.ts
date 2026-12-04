@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { ReceiptStatus } from "@prisma/client";
+import { Prisma, type ReceiptStatus } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../database/prisma.js";
 import { NotFoundError } from "../../common/errors/app-error.js";
+import { validateReceipt } from "../validation/validation.service.js";
+import type { OcrFields } from "../validation/validation.types.js";
 import type { ListReceiptsQuery } from "./receipts.schemas.js";
 
 export type UploadedImage = { buffer: Buffer; extension: "jpg" | "png" };
@@ -12,6 +14,32 @@ export type UploadedImage = { buffer: Buffer; extension: "jpg" | "png" };
 const uploadsRoot = (): string => path.resolve(process.cwd(), env.UPLOAD_DIR);
 const resolveReceiptFile = (imagePath: string): string =>
   path.resolve(process.cwd(), imagePath);
+
+const isJsonObject = (value: Prisma.JsonValue): value is Prisma.JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const readOcrFields = (
+  value: Prisma.JsonValue | undefined,
+): OcrFields | undefined => {
+  if (value === undefined || !isJsonObject(value)) return undefined;
+  const result: OcrFields = {};
+  for (const name of ["merchant", "date", "total"] as const) {
+    const storedField = value[name];
+    if (!storedField || !isJsonObject(storedField)) continue;
+    const fieldValue = storedField.value;
+    const confidence = storedField.confidence;
+    if (
+      (typeof fieldValue !== "string" &&
+        typeof fieldValue !== "number" &&
+        fieldValue !== null) ||
+      (typeof confidence !== "number" && confidence !== null)
+    ) {
+      continue;
+    }
+    result[name] = { value: fieldValue, confidence };
+  }
+  return result;
+};
 
 export const uploadReceipt = async (
   userId: string,
@@ -77,11 +105,32 @@ export const listReceipts = async (
 export const getReceipt = async (userId: string, id: string) => {
   const receipt = await prisma.receipt.findFirst({
     where: { id, userId },
-    include: { items: true, duplicateOf: true, corrections: true },
+    include: {
+      items: true,
+      duplicateOf: true,
+      corrections: true,
+      ocrRuns: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { fields: true },
+      },
+    },
   });
   if (!receipt)
     throw new NotFoundError("Receipt not found", "RECEIPT_NOT_FOUND");
-  return receipt;
+  const { ocrRuns, ...receiptData } = receipt;
+  return {
+    ...receiptData,
+    warnings: validateReceipt(
+      {
+        merchantName: receiptData.merchantName,
+        purchaseDate: receiptData.purchaseDate,
+        totalAmount: receiptData.totalAmount,
+      },
+      receiptData.items,
+      readOcrFields(ocrRuns[0]?.fields),
+    ),
+  };
 };
 
 export const getReceiptImage = async (

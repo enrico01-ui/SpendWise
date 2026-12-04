@@ -1,6 +1,7 @@
 import { Prisma, PrismaClient, type ReceiptStatus } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../database/prisma.js";
+import { validateReceipt } from "../validation/validation.service.js";
 import type { OcrClient, OcrExtractResult } from "./ocr-client.js";
 
 type ClaimedReceipt = {
@@ -34,9 +35,8 @@ const asDate = (value: string | number | null): Date | undefined => {
   return Number.isNaN(date.getTime()) ? undefined : date;
 };
 
-const fieldValue = (
-  field: ReceiptFields["merchant"],
-): string | number | null => field.value;
+const fieldValue = (field: ReceiptFields["merchant"]): string | number | null =>
+  field.value;
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -55,7 +55,8 @@ export class OcrWorkerService {
   ) {}
 
   public async claimNextReceipt(): Promise<ClaimedReceipt | null> {
-    const receipts = await this.database.$queryRaw<ClaimedReceipt[]>(claimQuery);
+    const receipts =
+      await this.database.$queryRaw<ClaimedReceipt[]>(claimQuery);
     return receipts[0] ?? null;
   }
 
@@ -148,6 +149,17 @@ export class OcrWorkerService {
         data: updateData,
       });
     });
+
+    validateReceipt(
+      {
+        merchantName: typeof merchant === "string" ? merchant : null,
+        purchaseDate: purchaseDate ?? null,
+        totalAmount:
+          typeof total === "number" && Number.isInteger(total) ? total : null,
+      },
+      fields.items,
+      fields,
+    );
   }
 
   private async recordFailure(
