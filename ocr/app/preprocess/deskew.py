@@ -22,6 +22,7 @@ def _rotate(
     expand: bool,
     border,
     interpolation: int,
+    border_mode=cv2.BORDER_CONSTANT
 ) -> np.ndarray:
     """Rotate by `angle` degrees (positive = counter-clockwise)."""
     height, width = image.shape[:2]
@@ -41,7 +42,7 @@ def _rotate(
         matrix,
         size,
         flags=interpolation,
-        borderMode=cv2.BORDER_CONSTANT,
+        borderMode=border_mode,
         borderValue=border,
     )
 
@@ -106,7 +107,9 @@ def step(image: np.ndarray, params: DeskewConfig) -> np.ndarray:
     Returns the original image when `max_angle` is 0, when the angle is
     below 0.3 degrees, when the rotation does not clearly beat leaving the
     image alone, or when no text-line pattern is found (blank, noise,
-    faded or crumpled receipts). The canvas grows so no corner is cut off.
+    faded or crumpled receipts). "Rotate to level the text. The canvas grows to fit the rotation and the
+    new corners are filled by replicating edge pixels (not white), because white
+    corners confuse Tesseract's internal binarization.
     """
     if params.max_angle <= 0:
         return image
@@ -124,4 +127,4 @@ def step(image: np.ndarray, params: DeskewConfig) -> np.ndarray:
         return image
 
     border = 255 if image.ndim == 2 else (255,) * image.shape[2]
-    return _rotate(image, angle, True, border, cv2.INTER_CUBIC)
+    return _rotate(image, angle, True, border, cv2.INTER_CUBIC, cv2.BORDER_REPLICATE)

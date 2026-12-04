@@ -27,6 +27,17 @@ Tambah satu baris setiap menjalankan evaluasi.
 | 2026-12-03 | p4-crop | p4-crop | tesseract | 12/30 (40.0%) | 4/15 (26.7%) | 1/13 (7.7%) | N/A | 1.659 | p3 + perspective crop; total tertinggi, merchant runtuh |
 | 2026-12-03 | p5-deskew | p5-deskew | tesseract | 6/30 (20.0%) | 3/15 (20.0%) | 2/13 (15.4%) | N/A | 1.455 | p4 + deskew; terburuk di semua kolom |
 | 2026-12-03 | p6-threshold | p6-threshold | tesseract | 10/30 (33.3%) | 6/15 (40.0%) | 4/13 (30.8%) | N/A | 1.678 | p5 + adaptive threshold (blockSize 31, C 10) |
+| 2026-12-04 | x2-p6-no-deskew | x2-p6-no-deskew | tesseract | 10/30 (33.3%) | 3/15 (20.0%) | 3/13 (23.1%) | N/A | 1.726 | p6 tanpa deskew; tanggal turun 6 ke 3 |
+| 2026-12-04 | x3-p6-no-crop | x3-p6-no-crop | tesseract | 12/30 (40.0%) | 7/15 (46.7%) | 7/13 (53.8%) | N/A | 1.985 | p6 tanpa perspective crop; terbaik sejauh ini, 26 benar dari 58 |
+| 2026-12-04 | x1a-resize-1200 | x1a-resize-1200 | tesseract | 8/30 (26.7%) | 5/15 (33.3%) | 6/13 (46.2%) | N/A | 2.999 | resize saja, lebar 1200 |
+| 2026-12-04 | x1b-resize-2000 | x1b-resize-2000 | tesseract | 10/30 (33.3%) | 7/15 (46.7%) | 5/13 (38.5%) | N/A | 5.514 | resize saja, lebar 2000; 3x lebih lambat dari none |
+| 2026-12-04 | p5-replicate | p5-deskew | tesseract | 6/30 (20.0%) | 3/15 (20.0%) | 2/13 (15.4%) | N/A | 1.661 | rerun p5; deskew.py belum diubah (masih BORDER_CONSTANT), hasil identik dengan p5 |
+| 2026-12-04 | p6-replicate | p6-threshold | tesseract | 10/30 (33.3%) | 6/15 (40.0%) | 4/13 (30.8%) | N/A | 2.000 | rerun p6; kode sama, hasil identik dengan p6 |
+| 2026-12-04 | x3-replicate | x3-p6-no-crop | tesseract | 12/30 (40.0%) | 7/15 (46.7%) | 7/13 (53.8%) | N/A | 2.228 | rerun x3; kode sama, hasil identik dengan x3 |
+| 2026-12-04 | p5-border-replicate | p5-deskew | tesseract | 10/30 (33.3%) | 6/15 (40.0%) | 3/13 (23.1%) | N/A | 1.712 | deskew dengan BORDER_REPLICATE (kode baru); naik dari 11 ke 19 benar |
+| 2026-12-04 | p6-border-replicate | p6-threshold | tesseract | 9/30 (30.0%) | 6/15 (40.0%) | 4/13 (30.8%) | N/A | 1.628 | kode baru; 19 benar, setara p6 lama (20) |
+| 2026-12-04 | x3-border-replicate | x3-p6-no-crop | tesseract | 12/30 (40.0%) | 7/15 (46.7%) | 6/13 (46.2%) | N/A | 1.870 | kode baru; 25 benar, setara x3 lama (26) |
+| 2026-12-04 | x5-no-resize-no-crop | x5-no-resize-no-crop | tesseract | 12/30 (40.0%) | 6/15 (40.0%) | 5/13 (38.5%) | N/A | 1.843 | grayscale, denoise, deskew (BORDER_REPLICATE), threshold; 23 benar, sama dengan none |
 | | | | | | | | | | |
 
 ## Templat entri
@@ -120,8 +131,68 @@ Salin blok ini untuk setiap eksperimen baru.
 | p6-threshold | 10/30 | 6/15 | 4/13 | 20 | +9 |
 
 - Yang kuamati (dari errors.csv, belum dari gambar): (1) tidak ada preset yang mengalahkan none; yang terdekat p3 (21 vs 23) dan p6 (20 vs 23). (2) Langkah yang paling membantu: adaptive threshold (+9, total +4, tanggal +3, merchant +2), lalu denoise (+4). (3) Langkah yang paling memperburuk: deskew (-6; total 12 ke 6, r001 dan r004 jadi kosong). Perspective crop menurunkan merchant dari 5 ke 1 (r002 'ASHER PE', r006 dan r008 membaca baris alamat, r009 kehilangan INDOMARET); total naik 1 struk. (4) Resize turun 4 total dan 2 tanggal, tapi merchant naik 1. (5) Pola deskew -6 lalu threshold +9 hampir cermin; ini mungkin bukan deskew yang salah, melainkan sudut putih hasil rotasi (borderValue 255) yang membuat binarisasi bawaan Tesseract menganggap kertas berbayang sebagai tinta, yang sudah diwaspadai di perspective_crop. Threshold menghilangkan masalah itu. (6) Grayscale seharusnya nyaris tidak mengubah pembacaan Tesseract, tapi merchant bergeser -3; itu ukuran kasar noise evaluasi. Selisih 3 struk atau kurang tidak boleh dianggap bukti.
-- Dugaan penyebab (belum diverifikasi): (a) resize ke kotak 1600x1600 menyusutkan struk panjang dan sempit sampai teks terlalu kecil, sedangkan docstring menyarankan mengunci lebar saja dengan tinggi sangat besar; (b) deskew sebaiknya memakai tepi replikasi, bukan putih; (c) crop memotong bagian atas atau bawah struk yang kertasnya tidak terdeteksi penuh. Tes sintetis di test_preprocess_steps.py lulus semua, jadi langkah bekerja di gambar sintetis tapi belum tentu di foto nyata.
-- Keputusan: hasil dicatat apa adanya, termasuk langkah yang gagal. Belum ada preset yang dipilih sebagai default; none tetap yang terbaik. Percobaan lanjutan sebelum memilih: (1) lihat gambar hasil p1, p4, p5 lewat /ocr/preprocess untuk r001, r002, r006, r009; (2) resize lebar saja (width 1600, height sangat besar); (3) deskew dengan BORDER_REPLICATE; (4) preset tanpa deskew dan preset tanpa crop sebagai ablation leave-one-out; (5) grid kecil blockSize dan C untuk threshold. Semua diukur di dev saja.
+- Dugaan awal yang DIBANTAH: resize ke kotak 1600x1600 menyusutkan struk panjang sampai teks terlalu kecil. Ukuran foto dev ternyata kecil (tinggi x lebar: r001 1307x736, r002 dan r006 981x736, r009 1280x720), jadi p1 justru memperbesar 1.22 sampai 1.63 kali, bukan memperkecil.
+- Pengamatan dari ukuran hasil (2026-12-04, belum dari gambar): (1) crop r001 menghasilkan kotak 1599x900 dari bingkai 1600x901, jadi praktis tidak memotong, hanya menambah margin 5%. (2) crop r002 mengubah bingkai 1600x1200 (potret) menjadi kotak sekitar 1319x1302 (hampir persegi), mencurigakan, dan merchant r002 jadi 'ASHER PE'. (3) crop r006 memotong lebar dari 1200 ke sekitar 1067 (kira-kira 11%), dan merchant jadi baris alamat. (4) deskew memutar r001 sekitar 4.75 derajat dan r009 sekitar 4.17 derajat (dihitung dari pertambahan ukuran kanvas), sedangkan r002 dan r006 tidak diputar; total r001 dan r009 hilang setelah diputar.
+- Pengamatan dari gambar (2026-12-04, dilihat langsung): p4-crop r002 terlihat utuh dan proporsional; p4-crop r006 tidak terpotong di sisi kiri atau kanan; p5-deskew r001 punya segitiga putih di sudut. Jadi dugaan crop salah memotong atau salah memilih kontur (r002, r006) melemah: bentuk hasilnya benar, dan penurunan merchant di p4 belum terjelaskan oleh pemotongan. Penjelasan lain yang perlu diperiksa lewat dump_text (bandingkan 12 baris teratas p3 dan p4 untuk r006).
+- Dugaan penyebab yang masih hidup: (a) deskew berlebih: baris 'Creamy Garlic Cheese' di p4-crop r001 diukur dengan Paint, selisih y 12 px pada lebar x 249 px (sekitar 2.8 derajat), jadi baris masih miring dan dugaan 'koreksi ganda' tidak terbukti, tapi deskew mengestimasi 4.75 derajat, mungkin berlebih 1 sampai 2 derajat (baris pendek, galat baca 2 px per ujung bisa menggeser sudut 1.8 sampai 3.7 derajat; ulangi pada baris terpanjang di p4 dan p5); (b) sudut putih hasil rotasi (borderValue 255) mengganggu binarisasi Tesseract (sudut putih terkonfirmasi ada; pengaruhnya ke akurasi belum diukur, uji dengan BORDER_REPLICATE). Tes sintetis di test_preprocess_steps.py lulus semua, jadi langkah bekerja di gambar sintetis tapi belum tentu di foto nyata.
+- Keputusan: hasil dicatat apa adanya, termasuk langkah yang gagal. Belum ada preset yang dipilih sebagai default; none tetap yang terbaik. Percobaan lanjutan sebelum memilih: (1) lihat gambar hasil p1, p4, p5 lewat /ocr/preprocess untuk r001, r002, r006, r009; (2) resize dengan lebar saja pada dua ukuran (1200 dan 2000), karena lebar 1600 akan memperbesar foto 736 px sekitar 2.2 kali; (3) deskew dengan BORDER_REPLICATE; (4) preset tanpa deskew dan preset tanpa crop sebagai ablation leave-one-out; (5) grid kecil blockSize dan C untuk threshold. Semua diukur di dev saja.
+- Commit: <hash, isi setelah commit>
+
+### 2026-12-04: ablation lanjutan (leave-one-out dan ukuran resize)
+
+- Yang diubah: empat preset baru di ocr/configs/: x2-p6-no-deskew (p6 tanpa deskew), x3-p6-no-crop (p6 tanpa crop), x1a-resize-1200 dan x1b-resize-2000 (hanya resize, lebar dikunci, tinggi sangat besar).
+- Hipotesis: deskew dan crop adalah langkah yang merusak di p6; ukuran resize yang lebih kecil atau lebih besar dari kotak 1600 mungkin lebih baik.
+- Perintah atau konfigurasi: eval.ps1 -Label <preset> -Preset <preset> -Split dev.
+- Hasil (benar per kolom, jumlah dari 58 baris):
+
+| Preset | Total | Tanggal | Merchant | Jumlah benar | Detik |
+| --- | --- | --- | --- | ---: | ---: |
+| none | 11/30 | 6/15 | 6/13 | 23 | 1.695 |
+| p6-threshold | 10/30 | 6/15 | 4/13 | 20 | 1.678 |
+| x2-p6-no-deskew | 10/30 | 3/15 | 3/13 | 16 | 1.726 |
+| x3-p6-no-crop | 12/30 | 7/15 | 7/13 | 26 | 1.985 |
+| p1-resize (kotak 1600) | 7/30 | 4/15 | 7/13 | 18 | 2.340 |
+| x1a-resize-1200 | 8/30 | 5/15 | 6/13 | 19 | 2.999 |
+| x1b-resize-2000 | 10/30 | 7/15 | 5/13 | 22 | 5.514 |
+
+- Yang kuamati: (1) mematikan crop dari p6 menaikkan hasil 20 ke 26 (+6): crop adalah langkah paling merugikan di pipeline penuh, walau bentuk hasil crop terlihat benar di gambar. (2) Mematikan deskew dari p6 menurunkan hasil 20 ke 16 (-4): di pipeline penuh deskew justru membantu, sedangkan di p5 (tanpa threshold) ia merugikan (-6). Ini mendukung dugaan bahwa sudut putih hasil rotasi baru merusak kalau tidak diikuti threshold. (3) x3 adalah satu-satunya preset yang melewati none (26 vs 23), tapi selisih 3 dari 58 baris ada di rentang noise. (4) Resize tidak menolong pada ukuran apa pun: 1200 menghasilkan 19, 1600 menghasilkan 18, 2000 menghasilkan 22 (none 23), tidak monoton, dan makin besar makin lambat (5.5 detik di 2000). Foto dev sudah kecil (sekitar 736 px lebar), jadi memperbesarnya tidak menambah informasi.
+- Catatan metodologi: sudah ada belasan konfigurasi yang dicoba di 30 struk dev yang sama. Memilih yang terbaik dari semuanya cenderung terlalu optimis (winner's curse); di split test hasilnya biasanya turun. Jadi x3 hanya kandidat, bukan kesimpulan.
+- Keputusan: default tetap none (api memakai {}). x3 dibawa sebagai kandidat ke evaluasi final (F5.3), di mana none dan kandidat dijalankan sekali di split test. KOREKSI (2026-12-04): kalimat 'resize dikeluarkan dari kandidat' di sini salah. x3-p6-no-crop memuat resize (kotak 1600x1600), grayscale, denoise, deskew, dan threshold; hanya crop yang mati. Preset tanpa resize dan tanpa crop (x5-no-resize-no-crop) belum dijalankan. Belum dijalankan: deskew dengan BORDER_REPLICATE (dikerjakan di entri berikutnya).
+- Commit: <hash, isi setelah commit>
+
+### 2026-12-04: rerun p5, p6, x3 (bukan uji BORDER_REPLICATE)
+
+- Yang diubah: tidak ada. Tiga run berlabel '-replicate' dimaksudkan menguji deskew dengan BORDER_REPLICATE, tapi deskew.py masih memakai BORDER_CONSTANT (tidak ada parameter border_mode), dan log build Docker menunjukkan COPY app berstatus CACHED. Jadi ketiganya menjalankan kode yang sama dengan run sebelumnya.
+- Hasil: p5 (20.0%, 20.0%, 15.4%), p6 (33.3%, 40.0%, 30.8%), dan x3 (40.0%, 46.7%, 53.8%) identik di semua kolom dengan run pertamanya. Hanya detik per struk berubah (p6 1.678 ke 2.000, x3 1.985 ke 2.228).
+- Yang kuamati: (1) evaluasi deterministik: dengan kode dan preset sama, angka akurasi sama persis, jadi selisih antar preset bukan kebetulan antar run; sisa ketidakpastiannya berasal dari jumlah struk yang kecil (30 total, 15 tanggal, 13 merchant). (2) Waktu per struk berubah sampai 20% tanpa perubahan kode (beban komputer), jadi selisih waktu kecil tidak boleh dibaca sebagai efek langkah; hanya selisih besar (resize 2000: 5.5 detik) yang nyata.
+- Keputusan: label '-replicate' dibiarkan sebagai catatan jujur (jangan dihapus). Uji BORDER_REPLICATE yang sebenarnya dijalankan setelah deskew.py diubah, dengan label baru p5-border-replicate, p6-border-replicate, x3-border-replicate.
+- Commit: <hash, isi setelah commit>
+
+### 2026-12-04: deskew dengan BORDER_REPLICATE (uji yang sebenarnya)
+
+- Yang diubah: deskew.py. _rotate menerima parameter border_mode (default BORDER_CONSTANT, jadi estimasi sudut tidak berubah) dan step memakai BORDER_REPLICATE, sehingga sudut kanvas hasil rotasi mengulang piksel tepi, bukan putih 255. Log build: COPY app tidak lagi CACHED. pytest 150 lulus (pytest 8.3.4 di .venv).
+- Hipotesis: sudut putih hasil rotasi membuat binarisasi bawaan Tesseract menganggap kertas berbayang sebagai tinta; tanpa sudut putih, deskew berhenti merusak.
+- Perintah atau konfigurasi: eval.ps1 -Label <p5|p6|x3>-border-replicate -Preset <p5-deskew|p6-threshold|x3-p6-no-crop> -Split dev.
+- Hasil (benar per kolom, jumlah dari 58):
+
+| Preset | Kode lama (BORDER_CONSTANT) | Kode baru (BORDER_REPLICATE) |
+| --- | --- | --- |
+| p5-deskew | 6/30, 3/15, 2/13 = 11 | 10/30, 6/15, 3/13 = 19 |
+| p6-threshold | 10/30, 6/15, 4/13 = 20 | 9/30, 6/15, 4/13 = 19 |
+| x3-p6-no-crop | 12/30, 7/15, 7/13 = 26 | 12/30, 7/15, 6/13 = 25 |
+
+- Yang kuamati: (1) p5 naik dari 11 ke 19 (+8), jauh di atas noise: hipotesis sudut putih terbukti. (2) p6 dan x3 berubah -1, yaitu noise: dengan threshold, sudut putih sudah dinetralkan, jadi perbaikan border tidak berpengaruh di sana. (3) REVISI kesimpulan ablation 2026-12-03: kenaikan +9 'adaptive threshold' sebagian besar adalah kompensasi bug border deskew. Dengan kode baru p5 = 19 dan p6 = 19, jadi threshold netral (total -1, tanggal 0, merchant +1). (4) Selisih per langkah, kumulatif, kode baru: resize -5, grayscale -1, denoise +4, crop -4, deskew +2, threshold 0. Leave-one-out dari p6 baru (19): tanpa crop 25 (+6), tanpa deskew 16 (deskew membantu +3). (5) Dugaan 'koreksi ganda' (crop lalu deskew) tidak didukung: begitu border benar, deskew membantu.
+- Jawaban untuk M2: langkah yang paling membantu adalah denoise (+4 kumulatif), lalu deskew (+2 kumulatif, +3 leave-one-out). Langkah yang justru memperburuk: perspective crop (-4 kumulatif dan -6 leave-one-out, dua pengukuran searah), dan resize di semua ukuran yang dicoba (-1 sampai -5). Penyebab crop belum diketahui, karena bentuk hasil crop terlihat benar (r002, r006). Belum dijalankan: crop margin 0 dan perbandingan dump_text p3 versus p4.
+- Keputusan: BORDER_REPLICATE dipertahankan (p5 +8, p6 dan x3 tidak berubah berarti). Default tetap none. Kandidat dengan kode baru: x3 (25 benar) melawan none (23); selisih 2, di bawah aturan minimal 3 sampai 4, jadi ini BUKAN bukti bahwa preprocessing membantu pada struk dev. x3 masih memuat resize yang terbukti merugikan sendirian, jadi x5-no-resize-no-crop (grayscale, denoise, deskew, threshold) dijalankan sekali: kalau hasilnya tidak lebih rendah dari x3 lebih dari 2 baris, pakai x5 sebagai kandidat (lebih sederhana dan lebih cepat). Kandidat dan none dijalankan sekali di split test pada F5.3, tanpa dipilih ulang setelah melihat angkanya.
+- Catatan kecil: docstring deskew.step masih menulis 'The canvas grows so no corner is cut off'; perlu ditambah bahwa sudutnya diisi dengan mengulang piksel tepi, bukan putih.
+- Commit: <hash, isi setelah commit>
+
+### 2026-12-04: x5 tanpa resize dan tanpa crop
+
+- Yang diubah: preset baru x5-no-resize-no-crop (grayscale, denoise, deskew dengan BORDER_REPLICATE, adaptive threshold). Aturan pemilihan kandidat ditetapkan sebelum run: pakai x5 kalau tidak lebih rendah dari x3 (25 benar) lebih dari 2 baris.
+- Hasil: total 12/30 (40.0%), tanggal 6/15 (40.0%), merchant 5/13 (38.5%) = 23 benar dari 58. x3 = 25, none = 23 (11, 6, 6). 1.843 detik per struk (none 1.695, selisih di rentang noise waktu).
+- Yang kuamati: x5 hanya 2 baris di bawah x3, jadi memenuhi aturan, dan resize memang tidak diperlukan. Tapi x5 sama dengan none dalam jumlah benar: total +1, tanggal sama, merchant -1. Pada struk dev yang sudah kecil dan bersih, preprocessing tidak menghasilkan perbaikan yang bisa dibedakan dari noise.
+- Keputusan: kandidat untuk F5.3 adalah x5 (lebih sederhana dari x3). Default tetap none (api memakai {}). Di F5.3 none dan x5 dijalankan masing-masing satu kali di split test, dan hasilnya dilaporkan apa adanya walau x5 tidak lebih baik. Tidak ada percobaan preprocessing lagi di dev, supaya tidak makin menyesuaikan diri ke 30 struk yang sama.
 - Commit: <hash, isi setelah commit>
 
 ## Kegagalan berulang

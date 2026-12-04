@@ -1,0 +1,29 @@
+{
+  "engine": "tesseract",
+  "split": "dev",
+  "receipts": 30,
+  "failures": 0,
+  "merchant_threshold": 0.8,
+  "metrics": {
+    "total_accuracy": {
+      "accuracy": 0.4,
+      "used": 30
+    },
+    "date_accuracy": {
+      "accuracy": 0.4666666666666667,
+      "used": 15
+    },
+    "merchant_accuracy": {
+      "accuracy": 0.5384615384615384,
+      "used": 13
+    },
+    "character_error_rate": {
+      "rate": null,
+      "used": 0,
+      "reference_characters": 0
+    },
+    "median_seconds_per_receipt": 2.227632615499715
+  },
+  "label": "x3-replicate",
+  "preprocess": "configs/x3-p6-no-crop.json"
+}
