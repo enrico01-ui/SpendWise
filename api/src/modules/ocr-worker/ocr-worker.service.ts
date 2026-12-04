@@ -51,6 +51,7 @@ export class OcrWorkerService {
       retryBaseMs: env.WORKER_RETRY_BASE_MS,
       retryFactor: env.WORKER_RETRY_FACTOR,
     },
+    private readonly preprocessConfig = env.OCR_PREPROCESS_CONFIG,
   ) {}
 
   public async claimNextReceipt(): Promise<ClaimedReceipt | null> {
@@ -88,7 +89,11 @@ export class OcrWorkerService {
 
   private async processReceipt(receipt: ClaimedReceipt): Promise<void> {
     const [extracted, imageHash] = await Promise.all([
-      this.client.extract(receipt.imagePath, this.options.engine),
+      this.client.extract(
+        receipt.imagePath,
+        this.options.engine,
+        this.preprocessConfig,
+      ),
       this.client.phash(receipt.imagePath),
     ]);
     const fields = extracted.fields;
@@ -117,7 +122,9 @@ export class OcrWorkerService {
         data: {
           receiptId: receipt.id,
           engine: extracted.engine,
-          preprocessConfig: {},
+          preprocessConfig: JSON.parse(
+            this.preprocessConfig,
+          ) as Prisma.InputJsonValue,
           rawText: extracted.rawText,
           fields,
           durationMs: extracted.durationMs,

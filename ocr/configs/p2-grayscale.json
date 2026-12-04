@@ -1,0 +1,8 @@
+{
+  "resize": {
+    "enabled": true
+  },
+  "grayscale": {
+    "enabled": true
+  }
+}

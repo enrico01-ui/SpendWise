@@ -1,0 +1,20 @@
+{
+  "resize": {
+    "enabled": true
+  },
+  "grayscale": {
+    "enabled": true
+  },
+  "denoise": {
+    "enabled": true
+  },
+  "perspective_crop": {
+    "enabled": true
+  },
+  "deskew": {
+    "enabled": true
+  },
+  "adaptive_threshold": {
+    "enabled": true
+  }
+}

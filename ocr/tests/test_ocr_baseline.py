@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.parser import ParsedItem
 from app.pipeline import ExtractResult
+from app.preprocess import PreprocessConfig
 
 
 client = TestClient(app)
@@ -88,7 +89,7 @@ def test_extract_uses_shared_pipeline_with_preprocess_config(
     def fake_pipeline(
         image: np.ndarray,
         engine_name: str,
-        preprocess_config: dict[str, object],
+        preprocess_config: object,
     ) -> ExtractResult:
         received["image"] = image
         received["engine"] = engine_name
@@ -110,14 +111,15 @@ def test_extract_uses_shared_pipeline_with_preprocess_config(
         "/ocr/extract",
         data={
             "engine": "tesseract",
-            "preprocess": '{"threshold": 128}',
+            "preprocess": '{"resize":{"enabled":true,"width":120}}',
         },
         files={"image": ("receipt.png", png_bytes(image), "image/png")},
     )
 
     assert response.status_code == 200
     assert received["engine"] == "tesseract"
-    assert received["preprocess"] == {"threshold": 128}
+    assert isinstance(received["preprocess"], PreprocessConfig)
+    assert received["preprocess"].resize.width == 120
     assert response.json()["fields"]["merchant"]["value"] == "SHOP"
     assert response.json()["fields"]["merchant"]["confidence"] == 0.0
     assert response.json()["fields"]["date"]["value"] == "2026-01-02"

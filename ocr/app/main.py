@@ -1,14 +1,14 @@
-import json
 import os
 
 import cv2
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
+from pydantic import ValidationError
 
 from app.engines import available_engines
-from app.images import decode_image
+from app.images import UPLOADS_DIR, decode_image, save_processed_image
 from app.models import (
     HealthResponse,
     OcrExtractResponse,
@@ -17,6 +17,7 @@ from app.models import (
     PHashResponse,
 )
 from app.pipeline import run_pipeline
+from app.preprocess import PreprocessConfig, apply_pipeline
 
 app = FastAPI(title="SpendWise OCR")
 
@@ -63,6 +64,8 @@ async def extract(
     image: UploadFile = File(...),
     engine: str = Form(...),
     preprocess: str = Form(...),
+    save_processed: bool = Form(False),
+    image_path: str | None = Form(None),
 ) -> OcrExtractResponse:
     if engine not in available_engines():
         raise HTTPException(
@@ -71,21 +74,28 @@ async def extract(
         )
 
     try:
-        preprocess_config = json.loads(preprocess)
-    except json.JSONDecodeError as error:
+        preprocess_config = PreprocessConfig.model_validate_json(preprocess)
+    except ValidationError as error:
         raise HTTPException(
             status_code=422,
-            detail="Preprocessing configuration must be valid JSON",
+            detail={
+                "message": "Preprocessing configuration is invalid",
+                "errors": error.errors(include_context=False, include_input=False),
+            },
         ) from error
-    if not isinstance(preprocess_config, dict):
-        raise HTTPException(
-            status_code=422,
-            detail="Preprocessing configuration must be a JSON object",
-        )
 
     contents = await image.read()
     decoded = decode_image(contents)
     result = run_pipeline(decoded, engine, preprocess_config)
+    if save_processed:
+        if result.processed_image is None:
+            raise RuntimeError("OCR pipeline did not return a processed image")
+        save_processed_image(
+            result.processed_image,
+            image.filename or "image",
+            image_path,
+            UPLOADS_DIR,
+        )
 
     return OcrExtractResponse(
         engine=result.engine,
@@ -114,6 +124,33 @@ async def extract(
         ),
         warnings=[],
     )
+
+
+@app.post("/ocr/preprocess")
+async def preprocess(
+    image: UploadFile = File(...),
+    preprocess: str = Form(...),
+) -> Response:
+    try:
+        preprocess_config = PreprocessConfig.model_validate_json(preprocess)
+    except ValidationError as error:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "message": "Preprocessing configuration is invalid",
+                "errors": error.errors(include_context=False, include_input=False),
+            },
+        ) from error
+
+    decoded = decode_image(await image.read())
+    processed, _debug = apply_pipeline(decoded, preprocess_config)
+    success, encoded = cv2.imencode(".png", processed)
+    if not success:
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to encode preprocessed image",
+        )
+    return Response(content=encoded.tobytes(), media_type="image/png")
 
 
 @app.post("/image/phash", response_model=PHashResponse)

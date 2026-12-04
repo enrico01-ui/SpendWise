@@ -28,6 +28,31 @@ const envSchema = z
     WORKER_RETRY_FACTOR: z.coerce.number().positive().default(4),
     OCR_URL: z.string().url().default("http://ocr:8000"),
     OCR_DEFAULT_ENGINE: z.string().min(1).default("tesseract"),
+    OCR_PREPROCESS_CONFIG: z
+      .string()
+      .default("{}")
+      .superRefine((value, context) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(value);
+        } catch {
+          context.addIssue({
+            code: "custom",
+            message: "OCR_PREPROCESS_CONFIG must be valid JSON",
+          });
+          return;
+        }
+        if (
+          typeof parsed !== "object" ||
+          parsed === null ||
+          Array.isArray(parsed)
+        ) {
+          context.addIssue({
+            code: "custom",
+            message: "OCR_PREPROCESS_CONFIG must be a JSON object",
+          });
+        }
+      }),
     AUTH_RATE_LIMIT_WINDOW_MS: z.coerce
       .number()
       .int()

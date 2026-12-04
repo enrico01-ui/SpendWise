@@ -1,0 +1,7 @@
+{
+  "resize": { "enabled": true },
+  "grayscale": { "enabled": true },
+  "denoise": { "enabled": true },
+  "deskew": { "enabled": true },
+  "adaptive_threshold": { "enabled": true }
+}

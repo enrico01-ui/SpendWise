@@ -34,7 +34,11 @@ const phashResponseSchema = z.object({ phash: z.string() });
 export type OcrExtractResult = z.infer<typeof extractResponseSchema>;
 
 export interface OcrClient {
-  extract(imagePath: string, engine: string): Promise<OcrExtractResult>;
+  extract(
+    imagePath: string,
+    engine: string,
+    preprocessConfig: string,
+  ): Promise<OcrExtractResult>;
   phash(imagePath: string): Promise<string>;
 }
 
@@ -62,11 +66,14 @@ export class HttpOcrClient implements OcrClient {
   public async extract(
     imagePath: string,
     engine: string,
+    preprocessConfig: string,
   ): Promise<OcrExtractResult> {
     const form = new FormData();
     form.append("image", await imagePart(imagePath), path.basename(imagePath));
     form.append("engine", engine);
-    form.append("preprocess", "{}");
+    form.append("preprocess", preprocessConfig);
+    form.append("save_processed", "true");
+    form.append("image_path", imagePath);
     const response = await fetch(`${this.baseUrl}/ocr/extract`, {
       method: "POST",
       body: form,

@@ -380,11 +380,30 @@ the third failure the receipt is `FAILED`. At startup and every minute, receipts
 stuck in `PROCESSING` for more than five minutes are returned to `UPLOADED`.
 
 Worker settings are `WORKER_POLL_MS`, `OCR_URL`, `OCR_DEFAULT_ENGINE`,
-`WORKER_MAX_ATTEMPTS`, `WORKER_RETRY_BASE_MS`, `WORKER_RETRY_FACTOR`,
-`WORKER_RECOVERY_INTERVAL_MS`, and `WORKER_STUCK_AFTER_MS`.
+`OCR_PREPROCESS_CONFIG`, `WORKER_MAX_ATTEMPTS`, `WORKER_RETRY_BASE_MS`,
+`WORKER_RETRY_FACTOR`, `WORKER_RECOVERY_INTERVAL_MS`, and
+`WORKER_STUCK_AFTER_MS`. `OCR_PREPROCESS_CONFIG` is a validated JSON object
+string, defaults to `{}`, and is recorded as `OcrRun.preprocessConfig`. The
+worker sends it with `save_processed=true`; processed PNGs are saved beside
+their originals in the shared uploads volume.
 
-The OCR service itself supports preprocessing and the Tesseract/PaddleOCR engine
-interface. The worker currently sends an empty preprocessing configuration.
+The preprocessing config has one sub-config per step. Steps default to
+disabled and run in this fixed order: resize, grayscale, denoise,
+perspective_crop, deskew, and adaptive_threshold. Each step has a real
+implementation (OpenCV). The `/ocr/preprocess` debug endpoint returns the
+processed PNG. Deskew fills the corners it creates by replicating edge pixels,
+not white, because white corners confuse Tesseract's internal binarization.
+
+The OCR service runs these steps for each `/ocr/extract` request:
+
+1. Receive the image bytes, the engine name, the preprocessing config, and the
+   `save_processed` flag.
+2. Decode the bytes into an image array; reject undecodable input.
+3. Validate the preprocessing config with `PreprocessConfig`.
+4. Run the enabled preprocessing steps in the fixed order above.
+5. Select the OCR engine (`tesseract`, `--psm 6`, languages `ind+eng`).
+6. Run the engine on the processed image to get raw text and engine confidence.
+7. Measure `durationMs` and keep the processed image for `save_processed`.
 8. Parse merchant, purchase date, total, and item rows.
 9. Validate fields and calculate warnings.
 10. Check duplicate hashes and fuzzy merchant matches.
@@ -401,6 +420,18 @@ whitespace, then use `difflib` similarity with a configurable threshold.
 Run a development evaluation with
 `make eval LABEL=baseline ENGINE=tesseract PRESET=none SPLIT=dev`, or on
 Windows with `.\scripts\eval.ps1 -Label baseline -Engine tesseract -Preset none -Split dev`.
+`PRESET` selects a JSON file in `ocr/configs/`:
+
+- `none`: no preprocessing (`{}`). This is the default, and the API default
+  `OCR_PREPROCESS_CONFIG` is also `{}`.
+- `p1-resize` through `p6-threshold`: cumulative presets that add one step at a
+  time in the fixed order.
+- Experiment presets used in the ablation (see `docs/NOTES.md`):
+  `x1a-resize-1200` and `x1b-resize-2000` (resize to a different width),
+  `x2-p6-no-deskew`, `x3-p6-no-crop`, and `x5-no-resize-no-crop`.
+
+On the dev split no preprocessing preset beat `none`. `none` and `x5` are the
+candidates for the single final run on the `test` split.
 To evaluate `test`, pass `CONFIRM_TEST=true` to Make or add `-ConfirmTest` to
 the PowerShell command.
 

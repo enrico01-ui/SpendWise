@@ -1,0 +1,11 @@
+{
+  "resize": {
+    "enabled": true
+  },
+  "grayscale": {
+    "enabled": true
+  },
+  "denoise": {
+    "enabled": true
+  }
+}

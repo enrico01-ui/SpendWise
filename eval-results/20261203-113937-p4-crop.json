@@ -1,0 +1,29 @@
+{
+  "engine": "tesseract",
+  "split": "dev",
+  "receipts": 30,
+  "failures": 0,
+  "merchant_threshold": 0.8,
+  "metrics": {
+    "total_accuracy": {
+      "accuracy": 0.4,
+      "used": 30
+    },
+    "date_accuracy": {
+      "accuracy": 0.26666666666666666,
+      "used": 15
+    },
+    "merchant_accuracy": {
+      "accuracy": 0.07692307692307693,
+      "used": 13
+    },
+    "character_error_rate": {
+      "rate": null,
+      "used": 0,
+      "reference_characters": 0
+    },
+    "median_seconds_per_receipt": 1.6587156965006216
+  },
+  "label": "p4-crop",
+  "preprocess": "configs/p4-crop.json"
+}

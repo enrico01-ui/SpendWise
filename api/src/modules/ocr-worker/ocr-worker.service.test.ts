@@ -149,12 +149,27 @@ afterEach(() => {
 describe("OcrWorkerService", () => {
   it("persists OCR output and advances a receipt to NEEDS_REVIEW", async () => {
     const database = new FakeDatabase();
-    const service = new OcrWorkerService(database.database, fakeClient());
+    const config = '{"resize":{"enabled":true,"width":800}}';
+    const extract = vi.fn(() => Promise.resolve(result));
+    const service = new OcrWorkerService(
+      database.database,
+      fakeClient(extract),
+      undefined,
+      config,
+    );
 
     expect(await service.processNext()).toBe(true);
     expect(database.receipt.status).toBe("NEEDS_REVIEW");
     expect(database.receipt.merchantName).toBe("SHOP");
     expect(database.ocrRuns).toHaveLength(1);
+    expect(extract).toHaveBeenCalledWith(
+      database.receipt.imagePath,
+      "tesseract",
+      config,
+    );
+    expect(database.ocrRuns[0]).toMatchObject({
+      preprocessConfig: { resize: { enabled: true, width: 800 } },
+    });
     expect(database.items).toHaveLength(1);
   });
 

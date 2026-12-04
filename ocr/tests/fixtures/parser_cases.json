@@ -281,5 +281,5 @@
     "raw_text": "08/11/26 14:32\nAQUA 600ML 2 7.000\nTOTAL 7.000",
     "expected": { "merchant": null },
     "note": "sintetis; header berhenti di baris tanggal pertama, nama barang tidak boleh jadi merchant"
-  }
+   }
 ]
