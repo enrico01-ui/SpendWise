@@ -3,6 +3,7 @@
 import re
 from dataclasses import dataclass
 
+from app.parser.source import FieldSource, WordSpan
 from app.parser.text import normalize_idr, split_lines
 
 # Same money shape as parse_total: grouped thousands or a plain 4+ digit number.
@@ -134,6 +135,13 @@ def _parse_name_above(name: str, line: str) -> ParsedItem | None:
 
 
 def parse_items(raw_text: str) -> list[ParsedItem]:
+    items, _sources = parse_items_with_sources(raw_text)
+    return items
+
+
+def parse_items_with_sources(
+    raw_text: str,
+) -> tuple[list[ParsedItem], list[FieldSource]]:
     """Extract purchased item rows with name, quantity, and line total.
 
     Handles NAME QTY TOTAL, NAME QTY x PRICE, NAME PRICE QTY TOTAL, QTY NAME
@@ -145,12 +153,16 @@ def parse_items(raw_text: str) -> list[ParsedItem]:
     items: list[ParsedItem] = []
     lines = [SPACED_THOUSANDS.sub(r"\1", line) for line in split_lines(raw_text)]
     previous_name: str | None = None
+    previous_name_index: int | None = None
+    sources: list[FieldSource] = []
     index = 0
     while index < len(lines):
+        line_index = index
         line = lines[index]
         index += 1
         if SKIP_LINE.search(line):
             previous_name = None
+            previous_name_index = None
             continue
         fuel = FUEL_QUANTITY.match(line)
         if fuel and index < len(lines):
@@ -162,14 +174,40 @@ def parse_items(raw_text: str) -> list[ParsedItem]:
                 index += 1
                 if item:
                     items.append(item)
+                    sources.append(
+                        FieldSource(
+                            spans=(
+                                WordSpan(line_index, 0, None),
+                                WordSpan(line_index + 1, 0, None),
+                            )
+                        )
+                    )
                 previous_name = None
+                previous_name_index = None
                 continue
         item = _parse_line(line)
+        source_line_indices = (line_index,)
         if item is None and previous_name is not None:
             item = _parse_name_above(previous_name, line)
+            if item is not None and previous_name_index is not None:
+                source_line_indices = (previous_name_index, line_index)
         if item:
             items.append(item)
+            sources.append(
+                FieldSource(
+                    spans=tuple(
+                        WordSpan(
+                            source_line_index,
+                            0,
+                            None,
+                        )
+                        for source_line_index in source_line_indices
+                    )
+                )
+            )
             previous_name = None
+            previous_name_index = None
         else:
             previous_name = _clean_name(line)
-    return items
+            previous_name_index = line_index if previous_name is not None else None
+    return items, sources

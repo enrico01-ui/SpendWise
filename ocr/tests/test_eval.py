@@ -44,14 +44,14 @@ def write_receipt(path: Path, marker: int) -> None:
     path.write_bytes(encoded.tobytes())
 
 
-def write_ground_truth(path: Path) -> None:
+def write_ground_truth(path: Path, split: str = "dev") -> None:
     rows = [
         {
             "filename": "right.png",
             "merchant": "SHOP ONE",
             "date": "2026-01-02",
             "total": "100",
-            "split": "dev",
+            "split": split,
             "full_text": "ABC",
         },
         {
@@ -59,7 +59,7 @@ def write_ground_truth(path: Path) -> None:
             "merchant": "ABC MART",
             "date": "2026-01-02",
             "total": "100",
-            "split": "dev",
+            "split": split,
             "full_text": "ABC",
         },
         {
@@ -67,7 +67,7 @@ def write_ground_truth(path: Path) -> None:
             "merchant": "",
             "date": "",
             "total": "",
-            "split": "dev",
+            "split": split,
             "full_text": "",
         },
     ]
@@ -129,12 +129,57 @@ def test_evaluate_calculates_metrics_and_skips_empty_labels(
     }
     assert metrics["median_seconds_per_receipt"] >= 0
     assert summary["failures"] == 0
+    calibration = summary["confidence_calibration"]
+    assert calibration["merchant"]["brier_score"] == 0.5
+    assert calibration["merchant"]["bins"][0]["count"] == 2
+    assert calibration["merchant"]["bins"][0]["accuracy"] == 0.5
     assert {error["field"] for error in errors} == {
         "merchant",
         "date",
         "total",
         "full_text",
     }
+
+
+def test_evaluate_omits_calibration_for_test_split(
+    tmp_path: Path,
+) -> None:
+    receipts_dir = tmp_path / "receipts"
+    receipts_dir.mkdir()
+    for filename, marker in (
+        ("right.png", 10),
+        ("wrong.png", 20),
+        ("empty.png", 30),
+    ):
+        write_receipt(receipts_dir / filename, marker)
+    ground_truth = tmp_path / "ground_truth.csv"
+    write_ground_truth(ground_truth, split="test")
+
+    def fake_pipeline(
+        _image: np.ndarray,
+        engine_name: str,
+        _preprocess_config: dict[str, object],
+    ) -> ExtractResult:
+        return ExtractResult(
+            engine=engine_name,
+            duration_ms=0,
+            confidence=0.9,
+            raw_text="",
+            merchant="SHOP",
+            merchant_confidence=0.8,
+        )
+
+    summary, _ = evaluate(
+        ground_truth,
+        receipts_dir,
+        "test",
+        "tesseract",
+        {},
+        0.8,
+        pipeline=fake_pipeline,
+    )
+
+    assert "confidence_calibration" not in summary
 
 
 def test_evaluate_counts_pipeline_failures(
@@ -232,6 +277,48 @@ def test_reports_write_markdown_json_and_errors_csv(tmp_path: Path) -> None:
             },
             "median_seconds_per_receipt": 0.1,
         },
+        "confidence_calibration": {
+            "merchant": {
+                "used": 1,
+                "brier_score": 0.0,
+                "bins": [
+                    {
+                        "lower": 0.0,
+                        "upper": 0.33,
+                        "upper_inclusive": False,
+                        "count": 0,
+                        "mean_confidence": None,
+                        "accuracy": None,
+                    },
+                    {
+                        "lower": 0.33,
+                        "upper": 0.67,
+                        "upper_inclusive": False,
+                        "count": 0,
+                        "mean_confidence": None,
+                        "accuracy": None,
+                    },
+                    {
+                        "lower": 0.67,
+                        "upper": 1.0,
+                        "upper_inclusive": True,
+                        "count": 1,
+                        "mean_confidence": 0.8,
+                        "accuracy": 1.0,
+                    },
+                ],
+            },
+            "date": {
+                "used": 0,
+                "brier_score": None,
+                "bins": [],
+            },
+            "total": {
+                "used": 0,
+                "brier_score": None,
+                "bins": [],
+            },
+        },
     }
     markdown_path, json_path, errors_path, markdown = write_reports(
         summary,
@@ -244,6 +331,8 @@ def test_reports_write_markdown_json_and_errors_csv(tmp_path: Path) -> None:
     assert markdown_path.name == "20261126-010203-baseline.md"
     assert "| Date exact-match accuracy | N/A | 0 |" in markdown
     assert "| Total exact-match accuracy | 100.0% | 1 |" in markdown
+    assert "## Confidence calibration (dev only)" in markdown
+    assert "| Merchant | 0.000 | 1 |" in markdown
     assert json.loads(json_path.read_text(encoding="utf-8")) == summary
     assert errors_path.read_text(encoding="utf-8").splitlines()[0] == (
         "filename,field,expected,predicted,error"

@@ -4,6 +4,7 @@ import re
 from collections.abc import Iterator
 from itertools import islice
 
+from app.parser.source import FieldSource, LocatedValue, word_span_for_chars
 from app.parser.text import split_lines
 
 HEADER_LINES = 12
@@ -83,11 +84,22 @@ def _looks_like_name(name: str) -> bool:
 
 
 def _find_brand(lines: list[str]) -> str | None:
-    for line in lines[:HEADER_LINES] + lines[-FOOTER_LINES:]:
+    return _find_brand_with_source(lines)[0]
+
+
+def _find_brand_with_source(
+    lines: list[str],
+) -> tuple[str | None, int | None, int | None, int | None]:
+    line_indices = list(range(min(HEADER_LINES, len(lines))))
+    line_indices.extend(
+        range(max(HEADER_LINES, len(lines) - FOOTER_LINES), len(lines))
+    )
+    for line_index in line_indices:
+        line = lines[line_index]
         match = BRAND.search(line.upper())
         if match:
-            return match.group(1)
-    return None
+            return match.group(1), line_index, match.start(), match.end()
+    return None, None, None, None
 
 
 def _header_candidates(lines: list[str]) -> Iterator[str]:
@@ -126,3 +138,58 @@ def parse_merchant(raw_text: str) -> str | None:
     ):
         return candidates[1]
     return first
+
+
+def parse_merchant_with_source(raw_text: str) -> LocatedValue[str]:
+    lines = split_lines(raw_text)
+    brand, line_index, start, end = _find_brand_with_source(lines)
+    if brand is not None and line_index is not None and start is not None:
+        span = word_span_for_chars(line_index, lines[line_index], start, end or start)
+        return LocatedValue(
+            brand,
+            FieldSource(spans=(span,)),
+        )
+
+    candidates: list[tuple[int, str]] = []
+    for index, line in enumerate(lines[:HEADER_LINES]):
+        if NON_NAME.search(line.upper()):
+            continue
+        if HEADER_END.search(line):
+            break
+        candidate = _clean(line)
+        if _looks_like_name(candidate):
+            candidates.append((index, candidate))
+            if len(candidates) == 2:
+                break
+    if not candidates:
+        return LocatedValue(None, None)
+
+    selected_index, selected = candidates[0]
+    if (
+        len(candidates) == 2
+        and len(selected.split()[0]) == 1
+        and _letters(candidates[1][1]) > _letters(selected)
+    ):
+        selected_index, selected = candidates[1]
+
+    source_line = lines[selected_index]
+    start = source_line.upper().find(selected)
+    span = (
+        word_span_for_chars(
+            selected_index,
+            source_line,
+            start,
+            start + len(selected),
+        )
+        if start >= 0
+        else word_span_for_chars(
+            selected_index,
+            source_line,
+            0,
+            len(source_line),
+        )
+    )
+    return LocatedValue(
+        selected,
+        FieldSource(spans=(span,), fallback=True),
+    )

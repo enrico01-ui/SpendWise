@@ -1,0 +1,121 @@
+{
+  "engine": "tesseract",
+  "split": "dev",
+  "receipts": 30,
+  "failures": 0,
+  "merchant_threshold": 0.8,
+  "metrics": {
+    "total_accuracy": {
+      "accuracy": 0.36666666666666664,
+      "used": 30
+    },
+    "date_accuracy": {
+      "accuracy": 0.4,
+      "used": 15
+    },
+    "merchant_accuracy": {
+      "accuracy": 0.46153846153846156,
+      "used": 13
+    },
+    "character_error_rate": {
+      "rate": null,
+      "used": 0,
+      "reference_characters": 0
+    },
+    "median_seconds_per_receipt": 1.029171263500757
+  },
+  "confidence_calibration": {
+    "merchant": {
+      "used": 13,
+      "brier_score": 0.1811230769230769,
+      "bins": [
+        {
+          "lower": 0.0,
+          "upper": 0.33,
+          "upper_inclusive": false,
+          "count": 11,
+          "mean_confidence": 0.23363636363636361,
+          "accuracy": 0.36363636363636365
+        },
+        {
+          "lower": 0.33,
+          "upper": 0.67,
+          "upper_inclusive": false,
+          "count": 0,
+          "mean_confidence": null,
+          "accuracy": null
+        },
+        {
+          "lower": 0.67,
+          "upper": 1.0,
+          "upper_inclusive": true,
+          "count": 2,
+          "mean_confidence": 0.915,
+          "accuracy": 1.0
+        }
+      ]
+    },
+    "date": {
+      "used": 15,
+      "brier_score": 0.06609999999999999,
+      "bins": [
+        {
+          "lower": 0.0,
+          "upper": 0.33,
+          "upper_inclusive": false,
+          "count": 8,
+          "mean_confidence": 0.07250000000000001,
+          "accuracy": 0.0
+        },
+        {
+          "lower": 0.33,
+          "upper": 0.67,
+          "upper_inclusive": false,
+          "count": 0,
+          "mean_confidence": null,
+          "accuracy": null
+        },
+        {
+          "lower": 0.67,
+          "upper": 1.0,
+          "upper_inclusive": true,
+          "count": 7,
+          "mean_confidence": 0.8757142857142857,
+          "accuracy": 0.8571428571428571
+        }
+      ]
+    },
+    "total": {
+      "used": 30,
+      "brier_score": 0.03851666666666667,
+      "bins": [
+        {
+          "lower": 0.0,
+          "upper": 0.33,
+          "upper_inclusive": false,
+          "count": 17,
+          "mean_confidence": 0.011176470588235295,
+          "accuracy": 0.0
+        },
+        {
+          "lower": 0.33,
+          "upper": 0.67,
+          "upper_inclusive": false,
+          "count": 1,
+          "mean_confidence": 0.48,
+          "accuracy": 0.0
+        },
+        {
+          "lower": 0.67,
+          "upper": 1.0,
+          "upper_inclusive": true,
+          "count": 12,
+          "mean_confidence": 0.8733333333333334,
+          "accuracy": 0.9166666666666666
+        }
+      ]
+    }
+  },
+  "label": "confidence-none",
+  "preprocess": "configs/none.json"
+}

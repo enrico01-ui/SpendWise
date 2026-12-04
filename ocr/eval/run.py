@@ -79,6 +79,51 @@ def render_markdown(summary: dict[str, object], label: str) -> str:
         "| --- | ---: | ---: |",
     ]
     table.extend(f"| {name} | {value} | {used} |" for name, value, used in rows)
+    calibration = summary.get("confidence_calibration")
+    if summary["split"] == "dev" and isinstance(calibration, dict):
+        table.extend(
+            [
+                "",
+                "## Confidence calibration (dev only)",
+                "",
+                "| Field | Brier score | Labeled predictions |",
+                "| --- | ---: | ---: |",
+            ]
+        )
+        for field in ("merchant", "date", "total"):
+            field_report = calibration[field]
+            assert isinstance(field_report, dict)
+            brier = field_report["brier_score"]
+            table.append(
+                f"| {field.title()} | "
+                f"{'N/A' if brier is None else f'{brier:.3f}'} | "
+                f"{field_report['used']} |"
+            )
+        table.extend(
+            [
+                "",
+                "| Field | Confidence bin | Count | Mean confidence | Accuracy |",
+                "| --- | --- | ---: | ---: | ---: |",
+            ]
+        )
+        for field in ("merchant", "date", "total"):
+            field_report = calibration[field]
+            assert isinstance(field_report, dict)
+            bins = field_report["bins"]
+            assert isinstance(bins, list)
+            for confidence_bin in bins:
+                assert isinstance(confidence_bin, dict)
+                mean_confidence = confidence_bin["mean_confidence"]
+                accuracy = confidence_bin["accuracy"]
+                upper_bracket = "]" if confidence_bin["upper_inclusive"] else ")"
+                table.append(
+                    f"| {field.title()} | "
+                    f"[{confidence_bin['lower']:.2f}, "
+                    f"{confidence_bin['upper']:.2f}{upper_bracket} | "
+                    f"{confidence_bin['count']} | "
+                    f"{'N/A' if mean_confidence is None else f'{mean_confidence:.2f}'} | "
+                    f"{'N/A' if accuracy is None else f'{accuracy:.1%}'} |"
+                )
     return "\n".join(table) + "\n"
 
 

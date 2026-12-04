@@ -103,6 +103,7 @@ def test_extract_uses_shared_pipeline_with_preprocess_config(
             date="2026-01-02",
             total=1000,
             items=[ParsedItem(name="TEA", qty=1, line_total=1000)],
+            item_confidences=[0.6],
         )
 
     monkeypatch.setattr("app.main.run_pipeline", fake_pipeline)
@@ -129,7 +130,8 @@ def test_extract_uses_shared_pipeline_with_preprocess_config(
             "name": "TEA",
             "qty": 1.0,
             "lineTotal": 1000,
-            "confidence": 0.0,
+            "confidence": 0.6,
+            "confidenceCalibrated": False,
         }
     ]
 

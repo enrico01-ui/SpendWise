@@ -13,6 +13,7 @@ class OcrItem(BaseModel):
     qty: float
     lineTotal: int
     confidence: float
+    confidenceCalibrated: bool = False
 
 
 class OcrFields(BaseModel):

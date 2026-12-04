@@ -117,9 +117,14 @@ async def extract(
                     "name": item.name,
                     "qty": item.qty,
                     "lineTotal": item.line_total,
-                    "confidence": 0.0,
+                    "confidence": confidence,
+                    "confidenceCalibrated": False,
                 }
-                for item in result.items
+                for item, confidence in zip(
+                    result.items,
+                    result.item_confidences,
+                    strict=True,
+                )
             ],
         ),
         warnings=[],
