@@ -43,8 +43,33 @@ def test_preprocess_config_defaults_disabled_and_validates_parameters() -> None:
         PreprocessConfig.model_validate({"unknown": {"enabled": True}})
 
 
-def test_pipeline_runs_enabled_steps_in_fixed_order_and_preserves_identity() -> None:
+def test_pipeline_runs_enabled_steps_in_fixed_order_and_preserves_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     image = np.zeros((8, 8, 3), dtype=np.uint8)
+    calls: list[str] = []
+
+    def make_spy(name: str):
+        def spy(source: np.ndarray, _params) -> np.ndarray:
+            calls.append(name)
+            return source
+
+        return spy
+
+    # The real steps now change the image, so the plumbing (order, skipping,
+    # debug output) is tested with pass-through spies.
+    monkeypatch.setattr(
+        preprocess_pipeline,
+        "STEP_REGISTRY",
+        tuple(
+            StepSpec(
+                name,
+                lambda config, name=name: getattr(config, name),
+                make_spy(name),
+            )
+            for name in STEP_ORDER
+        ),
+    )
     config = PreprocessConfig.model_validate(
         {name: {"enabled": True} for name in STEP_ORDER}
     )
@@ -52,6 +77,7 @@ def test_pipeline_runs_enabled_steps_in_fixed_order_and_preserves_identity() -> 
     processed, debug = apply_pipeline(image, config)
 
     assert processed is image
+    assert calls == list(STEP_ORDER)
     assert [entry["step"] for entry in debug] == list(STEP_ORDER)
     assert all(isinstance(entry["durationMs"], float) for entry in debug)
 
@@ -87,7 +113,7 @@ def test_disabled_steps_are_skipped(
 
     assert untouched is image
     assert skipped_debug == []
-    assert processed is image
+    assert np.array_equal(processed, image)
     assert [entry["step"] for entry in debug] == ["deskew"]
 
 

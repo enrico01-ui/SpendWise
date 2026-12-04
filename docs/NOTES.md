@@ -20,6 +20,13 @@ Tambah satu baris setiap menjalankan evaluasi.
 | 2026-11-28 | parser-total | none | tesseract | 11/30 (36.7%) | 0/15 (0.0%) | 0/13 (0.0%) | N/A | 1.936 | parse_total v4;  13 CORD kosong sudah diselidiki |
 | 2026-11-30 | parser-date | none | tesseract | 11/30 (36.7%) | 6/15 (40.0%) | 0/13 (0.0%) | N/A | 1.680 | parse_date v1; 9 salah: 1 tanggal salah (r002), 8 kosong (OCR tidak memuat tanggal) |
 | 2026-11-30 | parser-merchant | none | tesseract | 11/30 (36.7%) | 6/15 (40.0%) | 6/13 (46.2%) | N/A | 1.909 | parse_merchant v1 dengan daftar merek; 7 salah semuanya karena header OCR rusak; belum diukur tanpa daftar merek |
+| 2026-12-03 | none | none | tesseract | 11/30 (36.7%) | 6/15 (40.0%) | 6/13 (46.2%) | N/A | 1.695 | kerangka preprocess terpasang, semua langkah mati; angka sama dengan parser-merchant, jadi kerangka tidak mengubah perilaku |
+| 2026-12-03 | p1-resize | p1-resize | tesseract | 7/30 (23.3%) | 4/15 (26.7%) | 7/13 (53.8%) | N/A | 2.340 | resize kotak 1600x1600; total dan tanggal turun, merchant naik |
+| 2026-12-03 | p2-grayscale | p2-grayscale | tesseract | 8/30 (26.7%) | 5/15 (33.3%) | 4/13 (30.8%) | N/A | 1.783 | p1 + grayscale |
+| 2026-12-03 | p3-denoise | p3-denoise | tesseract | 11/30 (36.7%) | 5/15 (33.3%) | 5/13 (38.5%) | N/A | 1.523 | p2 + denoise h=10 |
+| 2026-12-03 | p4-crop | p4-crop | tesseract | 12/30 (40.0%) | 4/15 (26.7%) | 1/13 (7.7%) | N/A | 1.659 | p3 + perspective crop; total tertinggi, merchant runtuh |
+| 2026-12-03 | p5-deskew | p5-deskew | tesseract | 6/30 (20.0%) | 3/15 (20.0%) | 2/13 (15.4%) | N/A | 1.455 | p4 + deskew; terburuk di semua kolom |
+| 2026-12-03 | p6-threshold | p6-threshold | tesseract | 10/30 (33.3%) | 6/15 (40.0%) | 4/13 (30.8%) | N/A | 1.678 | p5 + adaptive threshold (blockSize 31, C 10) |
 | | | | | | | | | | |
 
 ## Templat entri
@@ -94,6 +101,28 @@ Salin blok ini untuk setiap eksperimen baru.
 - Yang kuamati: pada potongan OCR asli, r012 dan r004 terbaca sebagian (baris dengan noise seperti '> INARI TAHAGO SPICY 70,000' dan 'SAKURA BLOOM 45 ,000' terlewat), r010 terbaca satu item, dan r003 (Mixue) tidak menghasilkan item karena barisnya terpecah di OCR.
 - Keputusan: dipertahankan. Akibatnya jumlah item sering lebih sedikit dari kenyataan, jadi aturan TOTAL_ITEMS_MISMATCH di F3.1 sebaiknya hanya menjadi warning bila daftar item kosong atau sangat tidak lengkap, bukan error yang memblokir Confirm. Putuskan itu di F3.1.
 - Commit: <hash dari git log --oneline -1>
+
+### 2026-12-03: ablation preprocessing p1 sampai p6
+
+- Yang diubah: menulis enam langkah di ocr/app/preprocess/ (resize, grayscale, denoise, perspective_crop, deskew, adaptive_threshold). Preset kumulatif: p1 = resize, p2 = p1 + grayscale, dst. sampai p6. Parameter default: resize kotak 1600x1600, denoise h=10, crop margin 0.05, deskew maks 15 derajat, threshold blockSize 31 dan C 10.
+- Hipotesis: tiap langkah merapikan gambar sehingga Tesseract membaca lebih baik, dan efeknya bisa diukur terpisah.
+- Perintah atau konfigurasi: eval.ps1 -Label <preset> -Preset <preset> -Split dev, satu kali per preset. Split test tidak disentuh. pytest 150 lulus.
+- Hasil (benar per kolom, split dev; satu struk = 3.3 poin total, 6.7 poin tanggal, 7.7 poin merchant):
+
+| Preset | Total | Tanggal | Merchant | Jumlah benar (dari 58) | Perubahan langkah ini |
+| --- | --- | --- | --- | ---: | ---: |
+| none | 11/30 | 6/15 | 6/13 | 23 | |
+| p1-resize | 7/30 | 4/15 | 7/13 | 18 | -5 |
+| p2-grayscale | 8/30 | 5/15 | 4/13 | 17 | -1 |
+| p3-denoise | 11/30 | 5/15 | 5/13 | 21 | +4 |
+| p4-crop | 12/30 | 4/15 | 1/13 | 17 | -4 |
+| p5-deskew | 6/30 | 3/15 | 2/13 | 11 | -6 |
+| p6-threshold | 10/30 | 6/15 | 4/13 | 20 | +9 |
+
+- Yang kuamati (dari errors.csv, belum dari gambar): (1) tidak ada preset yang mengalahkan none; yang terdekat p3 (21 vs 23) dan p6 (20 vs 23). (2) Langkah yang paling membantu: adaptive threshold (+9, total +4, tanggal +3, merchant +2), lalu denoise (+4). (3) Langkah yang paling memperburuk: deskew (-6; total 12 ke 6, r001 dan r004 jadi kosong). Perspective crop menurunkan merchant dari 5 ke 1 (r002 'ASHER PE', r006 dan r008 membaca baris alamat, r009 kehilangan INDOMARET); total naik 1 struk. (4) Resize turun 4 total dan 2 tanggal, tapi merchant naik 1. (5) Pola deskew -6 lalu threshold +9 hampir cermin; ini mungkin bukan deskew yang salah, melainkan sudut putih hasil rotasi (borderValue 255) yang membuat binarisasi bawaan Tesseract menganggap kertas berbayang sebagai tinta, yang sudah diwaspadai di perspective_crop. Threshold menghilangkan masalah itu. (6) Grayscale seharusnya nyaris tidak mengubah pembacaan Tesseract, tapi merchant bergeser -3; itu ukuran kasar noise evaluasi. Selisih 3 struk atau kurang tidak boleh dianggap bukti.
+- Dugaan penyebab (belum diverifikasi): (a) resize ke kotak 1600x1600 menyusutkan struk panjang dan sempit sampai teks terlalu kecil, sedangkan docstring menyarankan mengunci lebar saja dengan tinggi sangat besar; (b) deskew sebaiknya memakai tepi replikasi, bukan putih; (c) crop memotong bagian atas atau bawah struk yang kertasnya tidak terdeteksi penuh. Tes sintetis di test_preprocess_steps.py lulus semua, jadi langkah bekerja di gambar sintetis tapi belum tentu di foto nyata.
+- Keputusan: hasil dicatat apa adanya, termasuk langkah yang gagal. Belum ada preset yang dipilih sebagai default; none tetap yang terbaik. Percobaan lanjutan sebelum memilih: (1) lihat gambar hasil p1, p4, p5 lewat /ocr/preprocess untuk r001, r002, r006, r009; (2) resize lebar saja (width 1600, height sangat besar); (3) deskew dengan BORDER_REPLICATE; (4) preset tanpa deskew dan preset tanpa crop sebagai ablation leave-one-out; (5) grid kecil blockSize dan C untuk threshold. Semua diukur di dev saja.
+- Commit: <hash, isi setelah commit>
 
 ## Kegagalan berulang
 
