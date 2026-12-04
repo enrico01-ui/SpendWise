@@ -38,6 +38,8 @@ Tambah satu baris setiap menjalankan evaluasi.
 | 2026-12-04 | p6-border-replicate | p6-threshold | tesseract | 9/30 (30.0%) | 6/15 (40.0%) | 4/13 (30.8%) | N/A | 1.628 | kode baru; 19 benar, setara p6 lama (20) |
 | 2026-12-04 | x3-border-replicate | x3-p6-no-crop | tesseract | 12/30 (40.0%) | 7/15 (46.7%) | 6/13 (46.2%) | N/A | 1.870 | kode baru; 25 benar, setara x3 lama (26) |
 | 2026-12-04 | x5-no-resize-no-crop | x5-no-resize-no-crop | tesseract | 12/30 (40.0%) | 6/15 (40.0%) | 5/13 (38.5%) | N/A | 1.843 | grayscale, denoise, deskew (BORDER_REPLICATE), threshold; 23 benar, sama dengan none |
+| 2026-12-04 | confidence-none | none | tesseract | 11/30 (36.7%) | 6/15 (40.0%) | 6/13 (46.2%) | N/A | 1.029 | confidence per field aktif; akurasi identik dengan baseline none, jadi fitur hanya menambah confidence. Brier merchant 0.181, tanggal 0.066, total 0.039 |
+| 2026-12-04 | confidence-x5 | x5-no-resize-no-crop | tesseract | 12/30 (40.0%) | 6/15 (40.0%) | 5/13 (38.5%) | N/A | 1.142 | confidence per field aktif; akurasi identik dengan run x5 sebelumnya. Brier merchant 0.145, tanggal 0.088, total 0.126 |
 | | | | | | | | | | |
 
 ## Templat entri
@@ -193,6 +195,28 @@ Salin blok ini untuk setiap eksperimen baru.
 - Hasil: total 12/30 (40.0%), tanggal 6/15 (40.0%), merchant 5/13 (38.5%) = 23 benar dari 58. x3 = 25, none = 23 (11, 6, 6). 1.843 detik per struk (none 1.695, selisih di rentang noise waktu).
 - Yang kuamati: x5 hanya 2 baris di bawah x3, jadi memenuhi aturan, dan resize memang tidak diperlukan. Tapi x5 sama dengan none dalam jumlah benar: total +1, tanggal sama, merchant -1. Pada struk dev yang sudah kecil dan bersih, preprocessing tidak menghasilkan perbaikan yang bisa dibedakan dari noise.
 - Keputusan: kandidat untuk F5.3 adalah x5 (lebih sederhana dari x3). Default tetap none (api memakai {}). Di F5.3 none dan x5 dijalankan masing-masing satu kali di split test, dan hasilnya dilaporkan apa adanya walau x5 tidak lebih baik. Tidak ada percobaan preprocessing lagi di dev, supaya tidak makin menyesuaikan diri ke 30 struk yang sama.
+- Commit: <hash, isi setelah commit>
+
+### 2026-12-04: confidence per field (min kata pada field, dibatasi cek format)
+
+- Yang diubah: confidence merchant, tanggal, total, dan tiap item tidak lagi 0.0. TesseractEngine mengembalikan baris dan kata (teks dan confidence 0-1, confidence negatif diabaikan), dengan raw_text = gabungan teks baris. Parser punya varian `*_with_source` yang juga mengembalikan baris dan rentang kata sumber; fungsi lama tidak berubah dan test memastikan hasilnya sama. Rumus: confidence = minimum confidence kata yang membentuk nilai itu (bukan seluruh baris), dibatasi 0.3 kalau format tidak valid (tanggal mustahil, total <= 0) atau merchant berasal dari fallback (bukan merek atau aturan header). Item memakai minimum dari semua baris yang berkontribusi dan ditandai `confidenceCalibrated: false`. Laporan kalibrasi (tiga bin kasar dan Brier) ditambahkan ke eval, hanya untuk split dev.
+- Hipotesis: satu digit yang ragu menurunkan confidence field itu, sedangkan rata-rata per baris menutupinya. Cek format menangkap nilai yang mustahil.
+- Perintah atau konfigurasi: pytest (157 lulus, 6 test baru di test_confidence.py); `docker compose up -d --build ocr`, lalu eval.ps1 -Label confidence-none -Preset none dan -Label confidence-x5 -Preset x5-no-resize-no-crop, split dev.
+- Hasil: akurasi tidak berubah (none 36.7/40.0/46.2, x5 40.0/40.0/38.5). Kalibrasi dev:
+
+| Preset | Field | Brier | Bin 0-0.33 (n, akurasi) | Bin 0.33-0.67 | Bin 0.67-1 |
+| --- | --- | ---: | --- | --- | --- |
+| none | Merchant | 0.181 | 11, 36.4% | 0 | 2, 100% |
+| none | Tanggal | 0.066 | 8, 0.0% | 0 | 7, 85.7% |
+| none | Total | 0.039 | 17, 0.0% | 1, 0.0% | 12, 91.7% |
+| x5 | Merchant | 0.145 | 11, 27.3% | 0 | 2, 100% |
+| x5 | Tanggal | 0.088 | 10, 10.0% | 1, 100% | 4, 100% |
+| x5 | Total | 0.126 | 15, 6.7% | 2, 50.0% | 13, 76.9% |
+
+- Yang kuamati: (1) Tanggal dan total memisahkan benar dari salah dengan baik. Kalau field di bawah 0.67 disorot, di none: tanggal menangkap 8 dari 9 yang salah dan 0 dari 6 yang benar ikut tersorot; total menangkap 18 dari 19 yang salah dan 0 dari 11 yang benar. Di x5: tanggal 9 dari 9 salah dan 2 dari 6 benar ikut; total 15 dari 18 salah dan 2 dari 12 benar ikut. (2) Merchant lemah: 11 dari 13 masuk bin terendah (rata-rata 0.23, hampir semuanya dibatasi 0.3 karena fallback). Menyorot di bawah 0.67 menangkap semua yang salah (7 dari 7 di none, 8 dari 8 di x5) tetapi juga 4 dari 6 yang benar (none) dan 3 dari 5 (x5), jadi lebih dari separuh yang benar ikut tersorot. Confidence merchant praktis hanya berarti 'cocok daftar merek atau bukan'; di dalam bin terendah akurasinya (36.4% dan 27.3%) tidak jauh dari akurasi keseluruhan. (3) Bin terendah total berisi 17 (none) dan 15 (x5) prediksi dengan rata-rata 0.01 dan 0.03: kemungkinan besar sebagian besar bukan 'confidence rendah' melainkan total kosong (None, confidence 0.0). Jadi pemisahan yang bagus itu sebagian hanya berarti 'tidak ada nilai'. Perlu dicek di .json atau errors.csv berapa yang None sebelum menyimpulkan lebih jauh. (4) Ada kegagalan yang tidak tertangkap: di x5, 3 dari 13 total di bin tertinggi salah (akurasi 76.9% padahal rata-rata confidence 0.91: terlalu percaya diri), dan di none 1 tanggal salah di bin tertinggi. Ini kasus digit salah baca dengan confidence tinggi yang sudah diperkirakan. (5) Brier none lebih rendah dari x5 untuk total (0.039 lawan 0.126), tapi selisih ini muncul dari 30 baris dan tidak mengubah pilihan kandidat (aturan sudah ditetapkan sebelumnya).
+- Batas kesimpulan: n per field hanya 13-15 (satu struk = 7-8 poin di bin), bin hanya tiga, dan confidence item belum bisa dikalibrasi karena belum ada label item. Angka kalibrasi dibaca sebagai arah, bukan ukuran pasti. Merchant fallback selalu masuk bin terendah karena batas 0.3, jadi kalibrasi merchant sebagian ditentukan aturan, bukan confidence Tesseract.
+- Keputusan: rumus tidak disetel ulang berdasarkan angka ini. Threshold LOW_CONFIDENCE_FIELD (F3.1 dan F3.3) sementara 0.5, bisa diubah lewat konfigurasi. Nilai ini berada di bin tengah yang kosong, jadi setara dengan batas 0.33 atau 0.67 pada data ini. Statusnya belum terbukti: aturan awal (menangkap sebagian besar yang salah dengan paling banyak separuh yang benar ikut tersorot) terpenuhi untuk tanggal dan total di dua preset, tidak terpenuhi untuk merchant (67% dan 60% yang benar ikut tersorot). Akibatnya UI review akan menyorot merchant jauh lebih sering dari tanggal dan total; itu diterima karena akurasi merchant memang hanya 38-46%. Total kosong (None) sebaiknya diperlakukan sebagai 'wajib diisi', bukan 'confidence rendah'. Jangan menyentuh split test untuk menyetel threshold.
+- Catatan operasional: `eval.ps1` memakai `docker compose exec`, yaitu container yang sudah berjalan. `docker compose build` saja tidak mengganti container; pakai `docker compose up -d --build ocr`. Dua run pertama hari ini tanpa langkah itu memakai kode lama (laporan tidak punya bagian kalibrasi); file eval-results berlabel confidence-* bertanda waktu 11:55-12:15 berasal dari kode lama dan diabaikan.
 - Commit: <hash, isi setelah commit>
 
 ## Kegagalan berulang

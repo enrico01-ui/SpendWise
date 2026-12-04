@@ -346,7 +346,13 @@ The `/ocr/extract` response contract is:
     "date": {"value": "2026-11-08", "confidence": 0.88},
     "total": {"value": 47500, "confidence": 0.71},
     "items": [
-      {"name": "AQUA 600ML", "qty": 2, "lineTotal": 7000, "confidence": 0.80}
+      {
+        "name": "AQUA 600ML",
+        "qty": 2,
+        "lineTotal": 7000,
+        "confidence": 0.80,
+        "confidenceCalibrated": false
+      }
     ]
   },
   "warnings": ["total_not_equal_item_sum"]
@@ -402,7 +408,9 @@ The OCR service runs these steps for each `/ocr/extract` request:
 3. Validate the preprocessing config with `PreprocessConfig`.
 4. Run the enabled preprocessing steps in the fixed order above.
 5. Select the OCR engine (`tesseract`, `--psm 6`, languages `ind+eng`).
-6. Run the engine on the processed image to get raw text and engine confidence.
+6. Run the engine on the processed image to get line-grouped raw text, word
+   confidences, and overall engine confidence. `rawText` is exactly the lines
+   joined with newline characters.
 7. Measure `durationMs` and keep the processed image for `save_processed`.
 8. Parse merchant, purchase date, total, and item rows.
 9. Validate fields and calculate warnings.
@@ -440,3 +448,10 @@ accuracy, character error rate for labeled full-text rows, median seconds per
 receipt, and failures. Each field metric reports its number of labeled rows
 used. Markdown and JSON summaries and a wrong-fields CSV are written to
 `eval-results/`.
+On `dev`, it also reports three-bin confidence calibration per merchant, date,
+and total: accuracy by bin and Brier score. This report is omitted on `test`.
+Field confidence is the minimum normalized Tesseract word confidence over the
+tokens that formed the parsed value; invalid dates, non-positive totals, and
+merchant header fallbacks are capped at 0.3. Item confidence uses the minimum
+over all contributing item lines and is explicitly marked uncalibrated because
+the ground-truth CSV has no item labels.

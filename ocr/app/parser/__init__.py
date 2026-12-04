@@ -5,12 +5,16 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
-from app.parser.items import ParsedItem, parse_items
-from app.parser.merchant import parse_merchant
+from app.parser.items import ParsedItem, parse_items, parse_items_with_sources
+from app.parser.merchant import parse_merchant, parse_merchant_with_source
+from app.parser.source import FieldSource, LocatedValue, word_span_for_chars
 from app.parser.text import normalize_idr, normalize_text, split_lines
 
 
 MONEY = re.compile(r"\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d{4,}")
+SPACED_MONEY = re.compile(
+    r"\d{1,3}(?:[.,]\s*\d{3})+(?:[.,]\s*\d{2})?|\d{4,}"
+)
 SPACED_THOUSANDS = re.compile(r"(?<=\d)([.,])\s+(?=\d{3}(?!\d))")
 SKIP_WORDS = ("SUBTOTAL", "ITEM", "QTY")
 PAY_WORD = re.compile(r"\bBAYAR\b")
@@ -51,6 +55,15 @@ class ParsedFields:
     date: str | None = None
     total: int | None = None
     items: list[ParsedItem] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class ParsedFieldsWithSources:
+    fields: ParsedFields
+    merchant_source: FieldSource | None
+    date_source: FieldSource | None
+    total_source: FieldSource | None
+    item_sources: list[FieldSource]
 
 
 def _month_number(name: str) -> int | None:
@@ -97,6 +110,66 @@ def parse_date(raw_text: str) -> str | None:
     return None
 
 
+def _date_matches_with_spans(
+    line: str,
+) -> Iterator[tuple[int, int, int, int, int]]:
+    for match in ISO_DATE.finditer(line):
+        year, month, day = (int(part) for part in match.groups())
+        yield year, month, day, match.start(), match.end()
+    for match in NUMERIC_DATE.finditer(line):
+        day, month, year = (int(part) for part in match.groups())
+        if year < 100:
+            year += 2000
+        yield year, month, day, match.start(), match.end()
+    for match in DAY_MONTH_NAME.finditer(line):
+        month_number = _month_number(match.group(2))
+        if month_number:
+            yield (
+                int(match.group(3)),
+                month_number,
+                int(match.group(1)),
+                match.start(),
+                match.end(),
+            )
+    for match in MONTH_NAME_DAY.finditer(line):
+        month_number = _month_number(match.group(1))
+        if month_number:
+            yield (
+                int(match.group(3)),
+                month_number,
+                int(match.group(2)),
+                match.start(),
+                match.end(),
+            )
+
+
+def parse_date_with_source(raw_text: str) -> LocatedValue[str]:
+    invalid_source: FieldSource | None = None
+    for line_index, line in enumerate(split_lines(raw_text)):
+        for year, month, day, start, end in _date_matches_with_spans(line):
+            source = FieldSource(
+                spans=(
+                    word_span_for_chars(line_index, line, start, end),
+                ),
+                format_valid=False,
+            )
+            if not MIN_YEAR <= year <= MAX_YEAR:
+                if invalid_source is None:
+                    invalid_source = source
+                continue
+            try:
+                value = datetime.date(year, month, day).isoformat()
+            except ValueError:
+                if invalid_source is None:
+                    invalid_source = source
+                continue
+            return LocatedValue(
+                value,
+                FieldSource(spans=source.spans),
+            )
+    return LocatedValue(None, invalid_source)
+
+
 def parse_total(raw_text: str) -> int | None:
     """Extract the final amount payable as integer rupiah."""
     candidates = []
@@ -133,8 +206,65 @@ def parse_receipt(raw_text: str) -> ParsedFields:
     )
 
 
+def parse_total_with_source(raw_text: str) -> LocatedValue[int]:
+    candidates: list[tuple[bool, int, FieldSource]] = []
+    for line_index, line in enumerate(split_lines(raw_text)):
+        upper = line.upper()
+        if "TOTAL" not in upper and not PAY_WORD.search(upper):
+            continue
+        if any(word in upper for word in SKIP_WORDS):
+            continue
+        amounts = list(SPACED_MONEY.finditer(line))
+        if not amounts:
+            continue
+        match = amounts[-1]
+        try:
+            value = normalize_idr(SPACED_THOUSANDS.sub(r"\1", match.group()))
+        except ValueError:
+            continue
+        source = FieldSource(
+            spans=(
+                word_span_for_chars(
+                    line_index,
+                    line,
+                    match.start(),
+                    match.end(),
+                ),
+            ),
+            format_valid=value > 0,
+        )
+        candidates.append(("GRAND" in upper, value, source))
+    if not candidates:
+        return LocatedValue(None, None)
+    selected = next(
+        (candidate for candidate in candidates if candidate[0]),
+        candidates[-1],
+    )
+    return LocatedValue(selected[1], selected[2])
+
+
+def parse_receipt_with_sources(raw_text: str) -> ParsedFieldsWithSources:
+    merchant = parse_merchant_with_source(raw_text)
+    date = parse_date_with_source(raw_text)
+    total = parse_total_with_source(raw_text)
+    items, item_sources = parse_items_with_sources(raw_text)
+    return ParsedFieldsWithSources(
+        fields=ParsedFields(
+            merchant=merchant.value,
+            date=date.value,
+            total=total.value,
+            items=items,
+        ),
+        merchant_source=merchant.source,
+        date_source=date.source,
+        total_source=total.source,
+        item_sources=item_sources,
+    )
+
+
 __all__ = [
     "ParsedFields",
+    "ParsedFieldsWithSources",
     "ParsedItem",
     "normalize_idr",
     "normalize_text",
@@ -142,7 +272,10 @@ __all__ = [
     "parse_items",
     "parse_merchant",
     "parse_receipt",
+    "parse_receipt_with_sources",
     "parse_total",
+    "parse_date_with_source",
+    "parse_total_with_source",
     "split_lines",
 ]
 

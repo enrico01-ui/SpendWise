@@ -25,6 +25,8 @@ Pipeline = Callable[
     ExtractResult,
 ]
 
+CONFIDENCE_BINS = ((0.0, 0.33), (0.33, 0.67), (0.67, 1.0))
+
 
 def levenshtein_distance(reference: str, predicted: str) -> int:
     if len(reference) < len(predicted):
@@ -116,6 +118,11 @@ def evaluate(
     durations: list[float] = []
     failures = 0
     errors: list[dict[str, str]] = []
+    confidence_samples: dict[str, list[tuple[float, bool]]] = {
+        "merchant": [],
+        "date": [],
+        "total": [],
+    }
 
     for row in rows:
         filename = row["filename"]
@@ -133,6 +140,7 @@ def evaluate(
             predicted_date = None
             predicted_total = None
             predicted_text = ""
+            confidences = {"merchant": 0.0, "date": 0.0, "total": 0.0}
             errors.append(
                 {
                     "filename": filename,
@@ -147,6 +155,11 @@ def evaluate(
             predicted_date = result.date
             predicted_total = result.total
             predicted_text = result.raw_text
+            confidences = {
+                "merchant": result.merchant_confidence,
+                "date": result.date_confidence,
+                "total": result.total_confidence,
+            }
         durations.append(time.perf_counter() - started)
 
         predictions = {
@@ -181,6 +194,10 @@ def evaluate(
             else:
                 correct = predicted is not None and predicted == expected
 
+            if split == "dev":
+                confidence_samples[field].append(
+                    (confidences[field], correct)
+                )
             if correct:
                 field_correct[field] += 1
             else:
@@ -238,4 +255,53 @@ def evaluate(
         "merchant_threshold": merchant_threshold,
         "metrics": metrics,
     }
+    if split == "dev":
+        summary["confidence_calibration"] = {
+            field: _field_calibration(samples)
+            for field, samples in confidence_samples.items()
+        }
     return summary, errors
+
+
+def _field_calibration(
+    samples: list[tuple[float, bool]],
+) -> dict[str, object]:
+    bins: list[dict[str, object]] = []
+    for bin_index, (lower, upper) in enumerate(CONFIDENCE_BINS):
+        selected = [
+            (confidence, correct)
+            for confidence, correct in samples
+            if lower <= confidence
+            and (
+                confidence < upper
+                or (bin_index == len(CONFIDENCE_BINS) - 1 and confidence <= upper)
+            )
+        ]
+        bins.append(
+            {
+                "lower": lower,
+                "upper": upper,
+                "upper_inclusive": bin_index == len(CONFIDENCE_BINS) - 1,
+                "count": len(selected),
+                "mean_confidence": (
+                    sum(confidence for confidence, _ in selected) / len(selected)
+                    if selected
+                    else None
+                ),
+                "accuracy": (
+                    sum(correct for _, correct in selected) / len(selected)
+                    if selected
+                    else None
+                ),
+            }
+        )
+    return {
+        "used": len(samples),
+        "brier_score": (
+            sum((confidence - float(correct)) ** 2 for confidence, correct in samples)
+            / len(samples)
+            if samples
+            else None
+        ),
+        "bins": bins,
+    }
