@@ -13,6 +13,11 @@ services:
       WORKER_ENABLED: ${WORKER_ENABLED:-true}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       JWT_SECRET: ${JWT_SECRET:-change-me-in-development-32-chars}
+    volumes:
+      - uploads:/app/uploads
+      - ./data:/app/data:ro
+      - ./eval-results:/app/eval-results
+      - ./api/scripts:/app/scripts:ro
     ports:
       - "${API_HOST_PORT:-3000}:3000"
 

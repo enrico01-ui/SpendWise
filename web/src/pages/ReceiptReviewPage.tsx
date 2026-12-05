@@ -143,6 +143,9 @@ export function ReceiptReviewPage() {
   const [imageUrl, setImageUrl] = useState("");
   const [imageLoading, setImageLoading] = useState(true);
   const [imageError, setImageError] = useState("");
+  const [duplicateImageUrl, setDuplicateImageUrl] = useState("");
+  const [duplicateImageLoading, setDuplicateImageLoading] = useState(false);
+  const [duplicateImageError, setDuplicateImageError] = useState("");
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [reprocessOpen, setReprocessOpen] = useState(false);
@@ -245,10 +248,65 @@ export function ReceiptReviewPage() {
   }, [id, processed]);
 
   useEffect(() => {
+    const duplicateId = receipt?.duplicateOf?.id;
+    if (!duplicateId) {
+      setDuplicateImageUrl("");
+      setDuplicateImageLoading(false);
+      setDuplicateImageError("");
+      return;
+    }
+
+    let active = true;
+    const controller = new AbortController();
+    setDuplicateImageLoading(true);
+    setDuplicateImageError("");
+    setDuplicateImageUrl("");
+    const headers = new Headers();
+    const token = getAccessToken();
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+
+    void fetch(`${baseUrl}/receipts/${duplicateId}/image`, {
+      credentials: "include",
+      headers,
+      signal: controller.signal,
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error("Could not load duplicate image");
+        return response.blob();
+      })
+      .then((blob) => {
+        if (active) setDuplicateImageUrl(URL.createObjectURL(blob));
+      })
+      .catch((error: unknown) => {
+        if (active && !controller.signal.aborted) {
+          setDuplicateImageError(
+            error instanceof Error
+              ? error.message
+              : "Could not load duplicate image",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setDuplicateImageLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [receipt?.duplicateOf?.id]);
+
+  useEffect(() => {
     return () => {
       if (imageUrl) URL.revokeObjectURL(imageUrl);
     };
   }, [imageUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (duplicateImageUrl) URL.revokeObjectURL(duplicateImageUrl);
+    };
+  }, [duplicateImageUrl]);
 
   const invalidateReceiptViews = async () => {
     await Promise.all([
@@ -319,6 +377,24 @@ export function ReceiptReviewPage() {
       setReprocessOpen(false);
       setNotice("Receipt queued for reprocessing.");
       await invalidateReceiptViews();
+    },
+  });
+
+  const resolveDuplicateMutation = useMutation({
+    mutationFn: (action: "keep" | "discard") => {
+      if (!id) throw new Error("Receipt ID is missing");
+      return apiRequest(
+        `/receipts/${id}/resolve-duplicate`,
+        jsonOptions("POST", { action }),
+      );
+    },
+    onSuccess: async (_data, action) => {
+      await invalidateReceiptViews();
+      if (action === "discard") {
+        navigate("/receipts", { replace: true });
+        return;
+      }
+      setNotice("Duplicate decision saved.");
     },
   });
 
@@ -429,6 +505,83 @@ export function ReceiptReviewPage() {
             />
           ))}
         </section>
+      )}
+      {receipt.duplicateOf && (
+        <Card className="space-y-3 border-amber-300 bg-amber-50 p-4">
+          <div>
+            <h2 className="font-semibold text-amber-950">
+              Possible duplicate receipt
+            </h2>
+            <p className="text-sm text-amber-900">
+              Compare the images, then keep this receipt or discard it.
+            </p>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <figure className="space-y-1">
+              <figcaption className="text-sm font-medium">This receipt</figcaption>
+              {imageUrl ? (
+                <img
+                  src={imageUrl}
+                  alt="This receipt image"
+                  className="max-h-80 w-full rounded border bg-white object-contain"
+                />
+              ) : (
+                <p className="rounded border bg-white p-3 text-sm text-slate-600">
+                  {imageLoading
+                    ? "Loading image..."
+                    : imageError || "Image unavailable"}
+                </p>
+              )}
+            </figure>
+            <figure className="space-y-1">
+              <figcaption className="text-sm font-medium">
+                Existing receipt
+              </figcaption>
+              {duplicateImageUrl ? (
+                <img
+                  src={duplicateImageUrl}
+                  alt="Existing receipt image"
+                  className="max-h-80 w-full rounded border bg-white object-contain"
+                />
+              ) : (
+                <p className="rounded border bg-white p-3 text-sm text-slate-600">
+                  {duplicateImageLoading
+                    ? "Loading image..."
+                    : duplicateImageError || "Image unavailable"}
+                </p>
+              )}
+            </figure>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={isDirty || resolveDuplicateMutation.isPending}
+              onClick={() => resolveDuplicateMutation.mutate("keep")}
+            >
+              Keep
+            </Button>
+            <Button
+              className="bg-red-700 hover:bg-red-600"
+              disabled={isDirty || resolveDuplicateMutation.isPending}
+              onClick={() => resolveDuplicateMutation.mutate("discard")}
+            >
+              Discard
+            </Button>
+            {isDirty && (
+              <span className="self-center text-sm text-amber-950">
+                Save changes before resolving this duplicate.
+              </span>
+            )}
+          </div>
+          {resolveDuplicateMutation.isError && (
+            <ErrorState
+              message={
+                resolveDuplicateMutation.error instanceof Error
+                  ? resolveDuplicateMutation.error.message
+                  : "Could not resolve duplicate"
+              }
+            />
+          )}
+        </Card>
       )}
       {notice && (
         <p role="status" className="text-sm text-emerald-700">

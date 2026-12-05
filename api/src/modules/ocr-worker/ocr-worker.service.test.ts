@@ -6,11 +6,16 @@ import { OcrWorkerService } from "./ocr-worker.service.js";
 const validation = vi.hoisted(() => ({
   validateReceipt: vi.fn(),
 }));
+const duplicates = vi.hoisted(() => ({
+  findDuplicate: vi.fn(),
+}));
 
 vi.mock("../validation/validation.service.js", () => validation);
+vi.mock("../duplicates/duplicates.service.js", () => duplicates);
 
 type ReceiptState = {
   id: string;
+  userId: string;
   imagePath: string;
   processingAttempts: number;
   status: "UPLOADED" | "PROCESSING" | "NEEDS_REVIEW" | "FAILED";
@@ -23,6 +28,8 @@ type ReceiptState = {
   ocrConfidence: number | null;
   imageHash: string | null;
   processingOverride: unknown;
+  duplicateReviewedAt: Date | null;
+  duplicateOfId: string | null;
   updatedAt: Date;
 };
 
@@ -43,6 +50,7 @@ const result: OcrExtractResult = {
 class FakeDatabase {
   public receipt: ReceiptState = {
     id: "receipt-1",
+    userId: "user-1",
     imagePath: "uploads/user-1/receipt-1.png",
     processingAttempts: 0,
     status: "UPLOADED",
@@ -55,6 +63,8 @@ class FakeDatabase {
     ocrConfidence: null,
     imageHash: null,
     processingOverride: null,
+    duplicateReviewedAt: null,
+    duplicateOfId: null,
     updatedAt: new Date(),
   };
   public ocrRuns: unknown[] = [];
@@ -77,9 +87,14 @@ class FakeDatabase {
     return Promise.resolve([
       {
         id: this.receipt.id,
+        userId: this.receipt.userId,
         imagePath: this.receipt.imagePath,
         processingAttempts: this.receipt.processingAttempts,
         processingOverride: this.receipt.processingOverride,
+        duplicateReviewedAt: this.receipt.duplicateReviewedAt,
+        merchantName: this.receipt.merchantName,
+        purchaseDate: this.receipt.purchaseDate,
+        totalAmount: this.receipt.totalAmount,
       },
     ] as T);
   };
@@ -161,6 +176,7 @@ afterEach(() => {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  duplicates.findDuplicate.mockResolvedValue(null);
 });
 
 describe("OcrWorkerService", () => {
@@ -178,6 +194,14 @@ describe("OcrWorkerService", () => {
     expect(await service.processNext()).toBe(true);
     expect(database.receipt.status).toBe("NEEDS_REVIEW");
     expect(database.receipt.merchantName).toBe("SHOP");
+    expect(duplicates.findDuplicate).toHaveBeenCalledWith({
+      id: "receipt-1",
+      userId: "user-1",
+      imageHash: "0123456789abcdef",
+      merchantName: "SHOP",
+      purchaseDate: new Date("2026-11-23T00:00:00.000Z"),
+      totalAmount: 100,
+    });
     expect(database.ocrRuns).toHaveLength(1);
     expect(extract).toHaveBeenCalledWith(
       database.receipt.imagePath,
@@ -223,6 +247,31 @@ describe("OcrWorkerService", () => {
     expect(database.ocrRuns[0]).toMatchObject({
       preprocessConfig: { grayscale: { enabled: true } },
     });
+  });
+
+  it("sets the duplicate link from an unreviewed candidate", async () => {
+    duplicates.findDuplicate.mockResolvedValue({
+      id: "receipt-duplicate",
+      reason: "image",
+    });
+    const database = new FakeDatabase();
+    const service = new OcrWorkerService(database.database, fakeClient());
+
+    await service.processNext();
+
+    expect(database.receipt.duplicateOfId).toBe("receipt-duplicate");
+  });
+
+  it("does not replace a previously reviewed duplicate decision", async () => {
+    const database = new FakeDatabase();
+    database.receipt.duplicateReviewedAt = new Date();
+    database.receipt.duplicateOfId = "receipt-kept";
+    const service = new OcrWorkerService(database.database, fakeClient());
+
+    await service.processNext();
+
+    expect(duplicates.findDuplicate).not.toHaveBeenCalled();
+    expect(database.receipt.duplicateOfId).toBe("receipt-kept");
   });
 
   it("retries with 5s, 20s, 80s backoff and then fails", async () => {

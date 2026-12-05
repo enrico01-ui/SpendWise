@@ -14,6 +14,7 @@ const receipt: ReceiptReview = {
   purchaseDate: "2026-12-01T00:00:00.000Z",
   totalAmount: 12500,
   categoryId: null,
+  duplicateOf: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   updatedAt: "2026-12-01T00:00:00.000Z",
   items: [],

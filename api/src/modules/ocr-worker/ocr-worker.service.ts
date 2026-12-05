@@ -2,13 +2,19 @@ import { Prisma, PrismaClient, type ReceiptStatus } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../database/prisma.js";
 import { validateReceipt } from "../validation/validation.service.js";
+import { findDuplicate } from "../duplicates/duplicates.service.js";
 import type { OcrClient, OcrExtractResult } from "./ocr-client.js";
 
 type ClaimedReceipt = {
   id: string;
+  userId: string;
   imagePath: string;
   processingAttempts: number;
   processingOverride: Prisma.JsonValue | null;
+  duplicateReviewedAt: Date | null;
+  merchantName: string | null;
+  purchaseDate: Date | null;
+  totalAmount: number | null;
 };
 
 type ReceiptFields = OcrExtractResult["fields"];
@@ -27,8 +33,10 @@ const claimQuery = Prisma.sql`
   SET "status" = 'PROCESSING', "updatedAt" = NOW()
   FROM candidate
   WHERE receipt."id" = candidate."id"
-  RETURNING receipt."id", receipt."imagePath", receipt."processingAttempts",
-    receipt."processingOverride"
+  RETURNING receipt."id", receipt."userId", receipt."imagePath",
+    receipt."processingAttempts", receipt."processingOverride",
+    receipt."duplicateReviewedAt", receipt."merchantName",
+    receipt."purchaseDate", receipt."totalAmount"
 `;
 
 const asDate = (value: string | number | null): Date | undefined => {
@@ -112,7 +120,7 @@ export class OcrWorkerService {
       this.client.phash(receipt.imagePath),
     ]);
     const fields = extracted.fields;
-    const updateData: Prisma.ReceiptUpdateInput = {
+    const updateData: Prisma.ReceiptUncheckedUpdateInput = {
       status: "NEEDS_REVIEW",
       rawText: extracted.rawText,
       ocrConfidence: extracted.confidence,
@@ -131,6 +139,23 @@ export class OcrWorkerService {
     const total = fieldValue(fields.total);
     if (typeof total === "number" && Number.isInteger(total)) {
       updateData.totalAmount = total;
+    }
+    if (receipt.duplicateReviewedAt === null) {
+      const duplicate = await findDuplicate({
+        id: receipt.id,
+        userId: receipt.userId,
+        imageHash,
+        merchantName:
+          typeof merchant === "string" && merchant.length > 0
+            ? merchant
+            : receipt.merchantName,
+        purchaseDate: purchaseDate ?? receipt.purchaseDate,
+        totalAmount:
+          typeof total === "number" && Number.isInteger(total)
+            ? total
+            : receipt.totalAmount,
+      });
+      updateData.duplicateOfId = duplicate?.id ?? null;
     }
 
     await this.database.$transaction(async (transaction) => {
