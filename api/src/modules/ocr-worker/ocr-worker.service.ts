@@ -8,6 +8,7 @@ type ClaimedReceipt = {
   id: string;
   imagePath: string;
   processingAttempts: number;
+  processingOverride: Prisma.JsonValue | null;
 };
 
 type ReceiptFields = OcrExtractResult["fields"];
@@ -26,7 +27,8 @@ const claimQuery = Prisma.sql`
   SET "status" = 'PROCESSING', "updatedAt" = NOW()
   FROM candidate
   WHERE receipt."id" = candidate."id"
-  RETURNING receipt."id", receipt."imagePath", receipt."processingAttempts"
+  RETURNING receipt."id", receipt."imagePath", receipt."processingAttempts",
+    receipt."processingOverride"
 `;
 
 const asDate = (value: string | number | null): Date | undefined => {
@@ -37,6 +39,11 @@ const asDate = (value: string | number | null): Date | undefined => {
 
 const fieldValue = (field: ReceiptFields["merchant"]): string | number | null =>
   field.value;
+
+const isJsonObject = (
+  value: Prisma.JsonValue | null,
+): value is Prisma.JsonObject =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 const errorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -89,12 +96,19 @@ export class OcrWorkerService {
   }
 
   private async processReceipt(receipt: ClaimedReceipt): Promise<void> {
+    const overrides = isJsonObject(receipt.processingOverride)
+      ? receipt.processingOverride
+      : undefined;
+    const engine =
+      typeof overrides?.engine === "string"
+        ? overrides.engine
+        : this.options.engine;
+    const preprocessConfig =
+      overrides?.preprocess && isJsonObject(overrides.preprocess)
+        ? JSON.stringify(overrides.preprocess)
+        : this.preprocessConfig;
     const [extracted, imageHash] = await Promise.all([
-      this.client.extract(
-        receipt.imagePath,
-        this.options.engine,
-        this.preprocessConfig,
-      ),
+      this.client.extract(receipt.imagePath, engine, preprocessConfig),
       this.client.phash(receipt.imagePath),
     ]);
     const fields = extracted.fields;
@@ -105,6 +119,7 @@ export class OcrWorkerService {
       imageHash,
       lastError: null,
       nextAttemptAt: null,
+      processingOverride: Prisma.DbNull,
     };
 
     const merchant = fieldValue(fields.merchant);
@@ -124,7 +139,7 @@ export class OcrWorkerService {
           receiptId: receipt.id,
           engine: extracted.engine,
           preprocessConfig: JSON.parse(
-            this.preprocessConfig,
+            preprocessConfig,
           ) as Prisma.InputJsonValue,
           rawText: extracted.rawText,
           fields,

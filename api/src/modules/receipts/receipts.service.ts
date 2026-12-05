@@ -4,10 +4,19 @@ import path from "node:path";
 import { Prisma, type ReceiptStatus } from "@prisma/client";
 import { env } from "../../config/env.js";
 import { prisma } from "../../database/prisma.js";
-import { NotFoundError } from "../../common/errors/app-error.js";
+import {
+  AppError,
+  ConflictError,
+  NotFoundError,
+} from "../../common/errors/app-error.js";
 import { validateReceipt } from "../validation/validation.service.js";
 import type { OcrFields } from "../validation/validation.types.js";
-import type { ListReceiptsQuery } from "./receipts.schemas.js";
+import type {
+  ListReceiptsQuery,
+  ReprocessReceiptBody,
+  ReplaceReceiptItemsBody,
+  UpdateReceiptBody,
+} from "./receipts.schemas.js";
 
 export type UploadedImage = { buffer: Buffer; extension: "jpg" | "png" };
 
@@ -39,6 +48,59 @@ const readOcrFields = (
     result[name] = { value: fieldValue, confidence };
   }
   return result;
+};
+
+const getOcrFieldValue = (
+  value: Prisma.JsonValue | undefined,
+  name: "merchant" | "date" | "total",
+): { found: boolean; value?: string | number | null } => {
+  if (!value || !isJsonObject(value)) {
+    return { found: false };
+  }
+  const storedField = value[name];
+  if (!storedField || !isJsonObject(storedField)) return { found: false };
+  const fieldValue = storedField.value;
+  return typeof fieldValue === "string" ||
+    typeof fieldValue === "number" ||
+    fieldValue === null
+    ? { found: true, value: fieldValue }
+    : { found: false };
+};
+
+const correctionValue = (value: string | number | Date | null): string => {
+  if (value === null) return "null";
+  if (value instanceof Date) return value.toISOString().slice(0, 10);
+  return String(value);
+};
+
+const assertReviewable = (status: ReceiptStatus): void => {
+  if (status !== "NEEDS_REVIEW" && status !== "FAILED") {
+    throw new ConflictError(
+      "Receipt cannot be changed in its current status",
+      "RECEIPT_NOT_EDITABLE",
+    );
+  }
+};
+
+const findReviewableReceipt = async (
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  id: string,
+) => {
+  const receipt = await transaction.receipt.findFirst({
+    where: { id, userId },
+    include: {
+      ocrRuns: {
+        orderBy: { createdAt: "desc" },
+        take: 1,
+        select: { fields: true },
+      },
+    },
+  });
+  if (!receipt)
+    throw new NotFoundError("Receipt not found", "RECEIPT_NOT_FOUND");
+  assertReviewable(receipt.status);
+  return receipt;
 };
 
 export const uploadReceipt = async (
@@ -112,7 +174,7 @@ export const getReceipt = async (userId: string, id: string) => {
       ocrRuns: {
         orderBy: { createdAt: "desc" },
         take: 1,
-        select: { fields: true },
+        select: { engine: true, fields: true, durationMs: true },
       },
     },
   });
@@ -130,8 +192,170 @@ export const getReceipt = async (userId: string, id: string) => {
       receiptData.items,
       readOcrFields(ocrRuns[0]?.fields),
     ),
+    latestOcr: ocrRuns[0]
+      ? {
+          engine: ocrRuns[0].engine,
+          fields: ocrRuns[0].fields,
+          durationMs: ocrRuns[0].durationMs,
+        }
+      : null,
+    duplicateOf: null,
   };
 };
+
+export const updateReceipt = async (
+  userId: string,
+  id: string,
+  changes: UpdateReceiptBody,
+) =>
+  prisma.$transaction(async (transaction) => {
+    const receipt = await findReviewableReceipt(transaction, userId, id);
+    const updateData: Prisma.ReceiptUncheckedUpdateInput = {};
+    const corrections: Prisma.CorrectionCreateManyInput[] = [];
+    const ocrFields = receipt.ocrRuns[0]?.fields;
+    const fields = [
+      "merchantName",
+      "purchaseDate",
+      "totalAmount",
+      "categoryId",
+    ] as const;
+
+    for (const field of fields) {
+      if (!(field in changes)) continue;
+      const newValue = changes[field];
+      if (newValue === undefined) continue;
+      const previousValue = receipt[field];
+      const valuesEqual =
+        previousValue instanceof Date && newValue instanceof Date
+          ? previousValue.getTime() === newValue.getTime()
+          : previousValue === newValue;
+      if (valuesEqual) continue;
+
+      updateData[field] = newValue;
+      const ocrField =
+        field === "merchantName"
+          ? "merchant"
+          : field === "purchaseDate"
+            ? "date"
+            : field === "totalAmount"
+              ? "total"
+              : undefined;
+      const ocrValue = ocrField
+        ? getOcrFieldValue(ocrFields, ocrField)
+        : { found: false as const };
+      const originalValue = ocrValue.found ? ocrValue.value : previousValue;
+      corrections.push({
+        receiptId: id,
+        field,
+        ocrValue:
+          originalValue === null || originalValue === undefined
+            ? null
+            : correctionValue(originalValue),
+        correctedValue: correctionValue(newValue),
+      });
+    }
+
+    const updated = await transaction.receipt.update({
+      where: { id },
+      data: updateData,
+    });
+    if (corrections.length > 0) {
+      await transaction.correction.createMany({ data: corrections });
+    }
+    return updated;
+  });
+
+export const replaceReceiptItems = async (
+  userId: string,
+  id: string,
+  body: ReplaceReceiptItemsBody,
+) =>
+  prisma.$transaction(async (transaction) => {
+    await findReviewableReceipt(transaction, userId, id);
+    await transaction.receiptItem.deleteMany({ where: { receiptId: id } });
+    const items = [];
+    for (const item of body.items) {
+      items.push(
+        await transaction.receiptItem.create({
+          data: { ...item, receiptId: id },
+        }),
+      );
+    }
+    return { items };
+  });
+
+export const confirmReceipt = async (userId: string, id: string) =>
+  prisma.$transaction(async (transaction) => {
+    const receipt = await transaction.receipt.findFirst({
+      where: { id, userId },
+      include: {
+        items: true,
+        ocrRuns: {
+          orderBy: { createdAt: "desc" },
+          take: 1,
+          select: { fields: true },
+        },
+      },
+    });
+    if (!receipt)
+      throw new NotFoundError("Receipt not found", "RECEIPT_NOT_FOUND");
+    assertReviewable(receipt.status);
+
+    const warnings = validateReceipt(
+      {
+        merchantName: receipt.merchantName,
+        purchaseDate: receipt.purchaseDate,
+        totalAmount: receipt.totalAmount,
+      },
+      receipt.items,
+      readOcrFields(receipt.ocrRuns[0]?.fields),
+    );
+    if (warnings.some((warning) => warning.severity === "error")) {
+      throw new AppError(
+        422,
+        "RECEIPT_VALIDATION_FAILED",
+        "Receipt has errors",
+        {
+          warnings,
+        },
+      );
+    }
+
+    return transaction.receipt.update({
+      where: { id },
+      data: { status: "CONFIRMED", confirmedAt: new Date() },
+    });
+  });
+
+export const reprocessReceipt = async (
+  userId: string,
+  id: string,
+  overrides: ReprocessReceiptBody,
+) =>
+  prisma.$transaction(async (transaction) => {
+    const receipt = await transaction.receipt.findFirst({
+      where: { id, userId },
+      select: { id: true, status: true },
+    });
+    if (!receipt)
+      throw new NotFoundError("Receipt not found", "RECEIPT_NOT_FOUND");
+    assertReviewable(receipt.status);
+
+    const hasOverrides =
+      overrides.engine !== undefined || overrides.preprocess !== undefined;
+    const processingOverride = hasOverrides ? overrides : Prisma.DbNull;
+    return transaction.receipt.update({
+      where: { id },
+      data: {
+        status: "UPLOADED",
+        processingAttempts: 0,
+        nextAttemptAt: null,
+        lastError: null,
+        processingOverride,
+      },
+      select: { id: true, status: true },
+    });
+  });
 
 export const getReceiptImage = async (
   userId: string,

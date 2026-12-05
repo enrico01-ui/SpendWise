@@ -65,6 +65,7 @@ model Receipt {
   processingAttempts Int       @default(0)
   nextAttemptAt DateTime?
   lastError     String?
+  processingOverride Json?
   merchantName  String?
   purchaseDate  DateTime?     @db.Date
   totalAmount   Int?
