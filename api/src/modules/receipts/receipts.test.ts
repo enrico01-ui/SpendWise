@@ -16,6 +16,10 @@ const receipts = vi.hoisted(() => ({
   getReceipt: vi.fn(),
   getReceiptImage: vi.fn(),
   deleteReceipt: vi.fn(),
+  updateReceipt: vi.fn(),
+  replaceReceiptItems: vi.fn(),
+  confirmReceipt: vi.fn(),
+  reprocessReceipt: vi.fn(),
 }));
 
 vi.mock("../auth/auth.service.js", () => auth);
@@ -28,11 +32,16 @@ const app = createApp();
 type ErrorBody = {
   error: {
     code: string;
+    details: {
+      warnings: unknown[];
+    };
   };
 };
+type ConfirmBody = { status: string };
 
 const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const receiptId = "00000000-0000-4000-8000-000000000001";
 
 describe("receipt routes", () => {
   beforeEach(() => {
@@ -146,6 +155,147 @@ describe("receipt routes", () => {
     expect(response.status).toBe(404);
     expect((response.body as unknown as ErrorBody).error.code).toBe(
       "RECEIPT_NOT_FOUND",
+    );
+  });
+
+  it("patches only whitelisted receipt fields", async () => {
+    receipts.updateReceipt.mockResolvedValue({
+      id: "receipt-1",
+      merchantName: "Corrected shop",
+    });
+
+    const response = await request(app)
+      .patch(`/api/v1/receipts/${receiptId}`)
+      .set("Authorization", "Bearer valid")
+      .send({ merchantName: "Corrected shop", status: "CONFIRMED" });
+
+    expect(response.status).toBe(400);
+    expect(receipts.updateReceipt).not.toHaveBeenCalled();
+  });
+
+  it("accepts receipt corrections and passes the validated fields to the service", async () => {
+    receipts.updateReceipt.mockResolvedValue({
+      id: receiptId,
+      merchantName: "Corrected shop",
+    });
+
+    const response = await request(app)
+      .patch(`/api/v1/receipts/${receiptId}`)
+      .set("Authorization", "Bearer valid")
+      .send({ merchantName: "  Corrected shop  ", totalAmount: 1200 });
+
+    expect(response.status).toBe(200);
+    expect(receipts.updateReceipt).toHaveBeenCalledWith("user-1", receiptId, {
+      merchantName: "Corrected shop",
+      totalAmount: 1200,
+    });
+  });
+
+  it("rejects impossible receipt dates", async () => {
+    const response = await request(app)
+      .patch(`/api/v1/receipts/${receiptId}`)
+      .set("Authorization", "Bearer valid")
+      .send({ purchaseDate: "2026-02-31" });
+
+    expect(response.status).toBe(400);
+    expect(receipts.updateReceipt).not.toHaveBeenCalled();
+  });
+
+  it("returns 409 when an edit targets a confirmed receipt", async () => {
+    receipts.updateReceipt.mockRejectedValue(
+      new AppError(409, "RECEIPT_NOT_EDITABLE", "Receipt cannot be changed"),
+    );
+
+    const response = await request(app)
+      .patch(`/api/v1/receipts/${receiptId}`)
+      .set("Authorization", "Bearer valid")
+      .send({ merchantName: "Corrected shop" });
+
+    expect(response.status).toBe(409);
+  });
+
+  it("replaces receipt items through the review endpoint", async () => {
+    receipts.replaceReceiptItems.mockResolvedValue({
+      items: [{ id: "item-1", name: "Coffee", lineTotal: 5000 }],
+    });
+
+    const response = await request(app)
+      .put(`/api/v1/receipts/${receiptId}/items`)
+      .set("Authorization", "Bearer valid")
+      .send({ items: [{ name: "Coffee", qty: 1, lineTotal: 5000 }] });
+
+    expect(response.status).toBe(200);
+    expect(receipts.replaceReceiptItems).toHaveBeenCalledWith(
+      "user-1",
+      receiptId,
+      { items: [{ name: "Coffee", qty: 1, lineTotal: 5000 }] },
+    );
+  });
+
+  it("rejects negative item line totals", async () => {
+    const response = await request(app)
+      .put(`/api/v1/receipts/${receiptId}/items`)
+      .set("Authorization", "Bearer valid")
+      .send({ items: [{ name: "Coffee", lineTotal: -1 }] });
+
+    expect(response.status).toBe(400);
+    expect(receipts.replaceReceiptItems).not.toHaveBeenCalled();
+  });
+
+  it("blocks confirmation when validation returns an error warning", async () => {
+    receipts.confirmReceipt.mockRejectedValue(
+      new AppError(422, "RECEIPT_VALIDATION_FAILED", "Receipt has errors", {
+        warnings: [{ severity: "error", code: "TOTAL_NON_POSITIVE" }],
+      }),
+    );
+
+    const response = await request(app)
+      .post(`/api/v1/receipts/${receiptId}/confirm`)
+      .set("Authorization", "Bearer valid");
+
+    expect(response.status).toBe(422);
+    expect((response.body as ErrorBody).error.details.warnings).toEqual([
+      { severity: "error", code: "TOTAL_NON_POSITIVE" },
+    ]);
+  });
+
+  it("confirms a receipt when only warning-severity findings remain", async () => {
+    receipts.confirmReceipt.mockResolvedValue({
+      id: "receipt-1",
+      status: "CONFIRMED",
+      confirmedAt: "2026-12-05T00:00:00.000Z",
+    });
+
+    const response = await request(app)
+      .post(`/api/v1/receipts/${receiptId}/confirm`)
+      .set("Authorization", "Bearer valid");
+
+    expect(response.status).toBe(200);
+    expect((response.body as ConfirmBody).status).toBe("CONFIRMED");
+  });
+
+  it("reprocesses a receipt and returns 202", async () => {
+    receipts.reprocessReceipt.mockResolvedValue({
+      id: "receipt-1",
+      status: "UPLOADED",
+    });
+
+    const response = await request(app)
+      .post(`/api/v1/receipts/${receiptId}/reprocess`)
+      .set("Authorization", "Bearer valid")
+      .send({
+        engine: "tesseract",
+        preprocess: { grayscale: { enabled: true } },
+      });
+
+    expect(response.status).toBe(202);
+    expect(receipts.reprocessReceipt).toHaveBeenCalledWith(
+      "user-1",
+      receiptId,
+      {
+        engine: "tesseract",
+        preprocess: { grayscale: { enabled: true } },
+      },
     );
   });
 

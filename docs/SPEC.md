@@ -159,6 +159,7 @@ model Receipt {
   processingAttempts Int       @default(0)
   nextAttemptAt DateTime?
   lastError     String?
+  processingOverride Json?
   merchantName  String?
   purchaseDate  DateTime?     @db.Date
   totalAmount   Int?
@@ -271,6 +272,25 @@ Express routes use the `/api/v1` prefix. `/health` is a root-level health endpoi
 | GET | `/export/receipts.csv` | Export confirmed receipts | `200` |
 | GET | `/health` | Health check | `200 {status:"ok"}` |
 | GET | `/health/ready` | Database readiness check | `200 {status:"ready"}` or `503` |
+
+Receipt review request bodies:
+
+- `PATCH /receipts/:id` accepts only `merchantName`, `purchaseDate`,
+  `totalAmount`, and `categoryId`. Each changed field records a `Correction`,
+  using the latest OCR field value when present or the previous receipt value
+  otherwise. Only `NEEDS_REVIEW` and `FAILED` receipts can be edited.
+- `PUT /receipts/:id/items` accepts
+  `{"items":[{"name","qty","unitPrice","lineTotal","categoryId"}]}` and replaces
+  the complete item list atomically. `lineTotal` must be a non-negative integer.
+- `POST /receipts/:id/confirm` has no body. Validation errors block confirmation
+  with HTTP `422` and are returned in `error.details.warnings`.
+- `POST /receipts/:id/reprocess` accepts optional `engine` and `preprocess`
+  overrides. It resets the receipt to `UPLOADED`; the worker uses these
+  overrides on its next successful processing run and preserves prior
+  `OcrRun` records.
+- `GET /receipts/:id` includes the latest OCR run as
+  `latestOcr: {engine, fields, durationMs}` or `null`; `duplicateOf` is
+  currently `null`.
 
 Auth request bodies:
 
@@ -419,6 +439,11 @@ Worker settings are `WORKER_POLL_MS`, `OCR_URL`, `OCR_DEFAULT_ENGINE`,
 string, defaults to `{}`, and is recorded as `OcrRun.preprocessConfig`. The
 worker sends it with `save_processed=true`; processed PNGs are saved beside
 their originals in the shared uploads volume.
+
+Reprocess engine and preprocessing overrides are stored in the nullable
+`Receipt.processingOverride` JSON column. The worker applies them while
+processing that receipt, keeps them for retries, and clears them after a
+successful run.
 
 The preprocessing config has one sub-config per step. Steps default to
 disabled and run in this fixed order: resize, grayscale, denoise,

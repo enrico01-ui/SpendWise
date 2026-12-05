@@ -22,6 +22,7 @@ type ReceiptState = {
   rawText: string | null;
   ocrConfidence: number | null;
   imageHash: string | null;
+  processingOverride: unknown;
   updatedAt: Date;
 };
 
@@ -53,6 +54,7 @@ class FakeDatabase {
     rawText: null,
     ocrConfidence: null,
     imageHash: null,
+    processingOverride: null,
     updatedAt: new Date(),
   };
   public ocrRuns: unknown[] = [];
@@ -77,6 +79,7 @@ class FakeDatabase {
         id: this.receipt.id,
         imagePath: this.receipt.imagePath,
         processingAttempts: this.receipt.processingAttempts,
+        processingOverride: this.receipt.processingOverride,
       },
     ] as T);
   };
@@ -194,6 +197,32 @@ describe("OcrWorkerService", () => {
       result.fields.items,
       result.fields,
     );
+  });
+
+  it("uses a receipt's engine and preprocessing overrides", async () => {
+    const database = new FakeDatabase();
+    database.receipt.processingOverride = {
+      engine: "custom-engine",
+      preprocess: { grayscale: { enabled: true } },
+    };
+    const extract = vi.fn(() => Promise.resolve(result));
+    const service = new OcrWorkerService(
+      database.database,
+      fakeClient(extract),
+      undefined,
+      '{"resize":{"enabled":true,"width":800}}',
+    );
+
+    await service.processNext();
+
+    expect(extract).toHaveBeenCalledWith(
+      database.receipt.imagePath,
+      "custom-engine",
+      '{"grayscale":{"enabled":true}}',
+    );
+    expect(database.ocrRuns[0]).toMatchObject({
+      preprocessConfig: { grayscale: { enabled: true } },
+    });
   });
 
   it("retries with 5s, 20s, 80s backoff and then fails", async () => {

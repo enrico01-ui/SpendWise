@@ -1,13 +1,17 @@
 import type { RequestHandler } from "express";
 import { getAuthUser } from "../../common/middleware/require-auth.js";
 import {
+  getValidatedBody,
   getValidatedParams,
   getValidatedQuery,
 } from "../../common/middleware/validate.js";
 import type {
   ListReceiptsQuery,
+  ReprocessReceiptBody,
+  ReplaceReceiptItemsBody,
   ReceiptIdParams,
   ReceiptImageQuery,
+  UpdateReceiptBody,
 } from "./receipts.schemas.js";
 import * as receiptService from "./receipts.service.js";
 
@@ -34,6 +38,40 @@ export const getReceipt: RequestHandler = async (request, response) => {
   const user = getAuthUser(request);
   const params = getValidatedParams<ReceiptIdParams>(response);
   response.json(await receiptService.getReceipt(user.id, params.id));
+};
+
+export const updateReceipt: RequestHandler = async (request, response) => {
+  const user = getAuthUser(request);
+  const params = getValidatedParams<ReceiptIdParams>(response);
+  const body = getValidatedBody<UpdateReceiptBody>(response);
+  response.json(await receiptService.updateReceipt(user.id, params.id, body));
+};
+
+export const replaceReceiptItems: RequestHandler = async (
+  request,
+  response,
+) => {
+  const user = getAuthUser(request);
+  const params = getValidatedParams<ReceiptIdParams>(response);
+  const body = getValidatedBody<ReplaceReceiptItemsBody>(response);
+  response.json(
+    await receiptService.replaceReceiptItems(user.id, params.id, body),
+  );
+};
+
+export const confirmReceipt: RequestHandler = async (request, response) => {
+  const user = getAuthUser(request);
+  const params = getValidatedParams<ReceiptIdParams>(response);
+  response.json(await receiptService.confirmReceipt(user.id, params.id));
+};
+
+export const reprocessReceipt: RequestHandler = async (request, response) => {
+  const user = getAuthUser(request);
+  const params = getValidatedParams<ReceiptIdParams>(response);
+  const body = getValidatedBody<ReprocessReceiptBody>(response);
+  response
+    .status(202)
+    .json(await receiptService.reprocessReceipt(user.id, params.id, body));
 };
 
 export const getReceiptImage: RequestHandler = async (request, response) => {
