@@ -9,7 +9,10 @@ export class OcrWorker {
   private polling = false;
 
   public constructor(
-    private readonly service = new OcrWorkerService(undefined, new HttpOcrClient()),
+    private readonly service = new OcrWorkerService(
+      undefined,
+      new HttpOcrClient(),
+    ),
     private readonly pollMs = env.WORKER_POLL_MS,
     private readonly recoveryIntervalMs = env.WORKER_RECOVERY_INTERVAL_MS,
   ) {}

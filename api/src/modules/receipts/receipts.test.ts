@@ -143,13 +143,13 @@ describe("receipt routes", () => {
     );
   });
 
-  it("returns 404 for another user's receipt", async () => {
+  it("maps a not-found error from the service to a 404 response", async () => {
     receipts.getReceipt.mockRejectedValue(
       new AppError(404, "RECEIPT_NOT_FOUND", "Receipt not found"),
     );
 
     const response = await request(app)
-      .get("/api/v1/receipts/other-user-receipt")
+      .get(`/api/v1/receipts/${receiptId}`)
       .set("Authorization", "Bearer valid");
 
     expect(response.status).toBe(404);

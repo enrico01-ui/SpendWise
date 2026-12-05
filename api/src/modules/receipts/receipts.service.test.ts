@@ -299,3 +299,56 @@ describe("getReceipt validation warnings", () => {
     });
   });
 });
+
+describe("user scoping", () => {
+  const notFound = { status: 404, code: "RECEIPT_NOT_FOUND" };
+  const scopedWhere = {
+    id: "receipt-1",
+    userId: "user-1",
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    prisma.$transaction.mockImplementation(
+      (operation: (transaction: typeof prisma) => Promise<unknown>) =>
+        operation(prisma),
+    );
+    prisma.receipt.findFirst.mockResolvedValue(null);
+  });
+
+  it("looks a receipt up by id and user and returns 404 when nothing matches", async () => {
+    await expect(getReceipt("user-1", "receipt-1")).rejects.toMatchObject(
+      notFound,
+    );
+    expect(prisma.receipt.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: scopedWhere,
+      }),
+    );
+  });
+
+  it("does not change a receipt that is not found for the user", async () => {
+    await expect(
+      updateReceipt("user-1", "receipt-1", { merchantName: "Other shop" }),
+    ).rejects.toMatchObject(notFound);
+    await expect(
+      replaceReceiptItems("user-1", "receipt-1", { items: [] }),
+    ).rejects.toMatchObject(notFound);
+    await expect(confirmReceipt("user-1", "receipt-1")).rejects.toMatchObject(
+      notFound,
+    );
+    await expect(
+      reprocessReceipt("user-1", "receipt-1", {}),
+    ).rejects.toMatchObject(notFound);
+
+    expect(prisma.receipt.findFirst).toHaveBeenCalledTimes(4);
+    for (const call of prisma.receipt.findFirst.mock.calls) {
+      expect(call[0]).toMatchObject({
+        where: scopedWhere,
+      });
+    }
+    expect(prisma.receipt.update).not.toHaveBeenCalled();
+    expect(prisma.correction.createMany).not.toHaveBeenCalled();
+    expect(prisma.receiptItem.deleteMany).not.toHaveBeenCalled();
+  });
+});
