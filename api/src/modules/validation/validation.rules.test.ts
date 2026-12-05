@@ -108,6 +108,20 @@ describe("date in future rule", () => {
     expect(codes(warnings)).toContain("DATE_IN_FUTURE");
   });
 
+  it("allows a receipt dated today in Indonesia while UTC is still yesterday", () => {
+    // 03:00 on 9 January in WIB is 20:00 on 8 January UTC; the stored date
+    // is midnight UTC on 9 January.
+    const warnings = runRule(
+      dateInFutureRule,
+      { ...baseReceipt, purchaseDate: new Date("2026-01-09T00:00:00.000Z") },
+      [],
+      undefined,
+      new Date("2026-01-08T20:00:00.000Z"),
+    );
+
+    expect(codes(warnings)).not.toContain("DATE_IN_FUTURE");
+  });
+
   it("allows a date exactly today", () => {
     expect(codes(runRule(dateInFutureRule, baseReceipt))).not.toContain(
       "DATE_IN_FUTURE",

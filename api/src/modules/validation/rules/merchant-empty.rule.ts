@@ -1,15 +1,24 @@
 import type { ValidationRule } from "../validation.types.js";
 
-/** TODO: Warn when the merchant name is null or empty. */
+/** Warning when the merchant name is null, empty, or only whitespace. */
 export const merchantEmptyRule: ValidationRule = (
-  _receipt,
+  receipt,
   _items,
   _ocrFields,
   _now,
 ) => {
-  void _receipt;
   void _items;
   void _ocrFields;
   void _now;
-  return [];
+  if (receipt.merchantName !== null && receipt.merchantName.trim() !== "") {
+    return [];
+  }
+  return [
+    {
+      code: "MERCHANT_EMPTY",
+      field: "merchantName",
+      message: "Merchant name is empty",
+      severity: "warning",
+    },
+  ];
 };

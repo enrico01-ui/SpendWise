@@ -1,11 +1,19 @@
-// TODO: Set the accepted difference between the item sum and receipt total.
-export const TOTAL_ITEMS_ROUNDING_TOLERANCE = 0;
+// Accepted difference (rupiah) between the item sum and the receipt total.
+// Covers rounding to the nearest 100 (at most 50 off). Discounts, PPN and
+// service charges are deliberately not tolerated in v1; see docs/NOTES.md.
+export const TOTAL_ITEMS_ROUNDING_TOLERANCE = 100;
 
-// TODO: Confirm the maximum age in days; the SPEC default is two years.
+// Receipts older than this many days get a warning (SPEC default: two years).
 export const MAXIMUM_AGE_DAYS = 730;
 
-// TODO: Set the configured upper bound for a receipt total in rupiah.
-export const MAXIMUM_TOTAL = 0;
+// Totals above this many rupiah get a warning.
+export const MAXIMUM_TOTAL = 50_000_000;
 
-// TODO: Keep this configurable; the SPEC default is 0.5.
+// A purchase date is stored as midnight UTC. Without a margin, a receipt dated
+// "today" in Indonesia (UTC+7 to UTC+9) looks like the future for up to nine
+// hours. A date must be later than now plus this margin to count as future.
+export const FUTURE_TOLERANCE_HOURS = 9;
+
+// Fields with OCR confidence below this get a warning. Configurable; 0.5 is
+// provisional and not yet shown to be well calibrated (docs/NOTES.md).
 export const CONFIDENCE_THRESHOLD = 0.5;
