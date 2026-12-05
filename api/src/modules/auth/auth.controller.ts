@@ -38,7 +38,9 @@ export const register: RequestHandler = async (_request, response) => {
   const dto = getValidatedBody<RegisterDto>(response);
   const result = await authService.register(dto);
   setRefreshCookie(response, result.refreshToken);
-  response.status(201).json({ user: result.user, accessToken: result.accessToken });
+  response
+    .status(201)
+    .json({ user: result.user, accessToken: result.accessToken });
 };
 
 export const login: RequestHandler = async (_request, response) => {

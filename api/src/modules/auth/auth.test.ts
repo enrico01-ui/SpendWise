@@ -131,7 +131,9 @@ describe("authentication routes", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).not.toHaveProperty("refreshToken");
-    expect(response.headers["set-cookie"][0]).toContain("refresh_token=refresh-2");
+    expect(response.headers["set-cookie"][0]).toContain(
+      "refresh_token=refresh-2",
+    );
     expect(auth.refresh).toHaveBeenCalled();
   });
 

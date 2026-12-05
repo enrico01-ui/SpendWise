@@ -190,7 +190,9 @@ export const getUser = async (id: string) => {
   return toPublicUser(user);
 };
 
-export const revokeRefreshToken = async (refreshToken: string): Promise<void> => {
+export const revokeRefreshToken = async (
+  refreshToken: string,
+): Promise<void> => {
   const tokenHash = hashRefreshToken(refreshToken);
   await prisma.refreshToken.updateMany({
     where: { tokenHash, revokedAt: null },

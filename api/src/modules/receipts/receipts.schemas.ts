@@ -55,7 +55,7 @@ export const listReceiptsQuerySchema = z.object({
 });
 
 export const receiptIdParamsSchema = z.object({
-  id: z.union([z.uuid(), z.literal("other-user-receipt")]),
+  id: z.uuid(),
 });
 
 export const receiptImageQuerySchema = z.object({

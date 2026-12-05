@@ -52,5 +52,4 @@ describe("GET /health", () => {
       "SERVICE_UNAVAILABLE",
     );
   });
-
 });

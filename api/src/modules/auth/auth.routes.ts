@@ -23,11 +23,6 @@ authRouter.post(
   validate({ body: loginSchema }),
   login,
 );
-authRouter.post(
-  "/refresh",
-  refreshRateLimit,
-  requireCsrfHeader,
-  refresh,
-);
+authRouter.post("/refresh", refreshRateLimit, requireCsrfHeader, refresh);
 authRouter.post("/logout", requireCsrfHeader, logout);
 authRouter.get("/me", requireAuth, getMe);
