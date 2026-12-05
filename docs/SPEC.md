@@ -361,15 +361,42 @@ The `/ocr/extract` response contract is:
 
 ## Validation rules
 
-An extracted receipt produces warnings and may enter `NEEDS_REVIEW`:
+Every receipt that finishes OCR enters `NEEDS_REVIEW` (the status enum has no
+`PARSED`). Validation only decides which warnings appear and whether
+confirmation is allowed. A warning has the shape
+`{code, field, message, severity}`, where `severity` is `error` or `warning`.
 
-| Rule | Failure behavior |
-| --- | --- |
-| Item `lineTotal` values sum to `totalAmount`, with a small rounding tolerance | Add a warning and require review |
-| Purchase date is not in the future and is not more than two years old | Add a warning and require review |
-| Total is greater than zero and within the configured reasonable upper bound | Add a warning and require review |
-| Merchant name is not empty | Add a warning |
-| Field confidence is below the configured threshold | Highlight the field for review |
+- `error` blocks `POST /receipts/:id/confirm`, which replies `422` with the
+  list of warnings.
+- `warning` is only shown in the review screen.
+
+| Code | Severity | Condition |
+| --- | --- | --- |
+| `TOTAL_ITEMS_MISMATCH` | error | Item `lineTotal` values do not sum to `totalAmount` within the rounding tolerance. Skipped when the item list is empty or the total is null. |
+| `DATE_IN_FUTURE` | error | Purchase date is later than today. A null date is not checked here. |
+| `DATE_TOO_OLD` | warning | Purchase date is older than the maximum age (default two years). |
+| `TOTAL_NON_POSITIVE` | error | Total is zero or negative. A null total counts as missing and is also reported by this rule (the total is required). |
+| `TOTAL_TOO_LARGE` | warning | Total is above the configured upper bound. |
+| `MERCHANT_EMPTY` | warning | Merchant name is empty or null. |
+| `LOW_CONFIDENCE_FIELD` | warning | A field that has a value has OCR confidence below the threshold. Highlights the field for review. |
+
+Rules:
+
+- Each rule is a pure function with no database access. It receives the data
+  and the current time (`now`) as arguments and returns warnings.
+- The printed total can legitimately differ from the item sum (discount, PPN,
+  service charge, rounding to the nearest 100). The tolerance for
+  `TOTAL_ITEMS_MISMATCH` is decided in `docs/NOTES.md`; v1 does not try to
+  infer discounts or taxes. The item parser often misses lines, so an empty
+  item list never produces this error.
+- Warnings are computed on read for `GET /receipts/:id` and by the worker
+  after saving; they are not stored.
+- Thresholds are named constants in one file,
+  `api/src/modules/validation/validation.config.ts`: rounding tolerance,
+  maximum age in days, maximum total, and the confidence threshold. The
+  confidence threshold is 0.5 for now, configurable, and not yet shown to be
+  well calibrated (see `docs/NOTES.md`, per-field confidence). Item
+  confidence is not calibrated and must not drive decisions.
 
 The duplicate check compares a perceptual image hash and a combination of merchant similarity, purchase date, and total. Similar receipts are marked, not blocked.
 

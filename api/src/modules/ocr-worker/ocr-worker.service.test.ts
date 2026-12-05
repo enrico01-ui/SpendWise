@@ -1,7 +1,13 @@
 import type { PrismaClient } from "@prisma/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OcrClient, OcrExtractResult } from "./ocr-client.js";
 import { OcrWorkerService } from "./ocr-worker.service.js";
+
+const validation = vi.hoisted(() => ({
+  validateReceipt: vi.fn(),
+}));
+
+vi.mock("../validation/validation.service.js", () => validation);
 
 type ReceiptState = {
   id: string;
@@ -103,7 +109,9 @@ class FakeDatabase {
     },
   };
 
-  public readonly updateReceipt = (data: Partial<ReceiptState>): Promise<void> => {
+  public readonly updateReceipt = (
+    data: Partial<ReceiptState>,
+  ): Promise<void> => {
     this.receipt = { ...this.receipt, ...data, updatedAt: new Date() };
     if (this.receipt.status !== "PROCESSING") this.claimed = false;
     return Promise.resolve();
@@ -137,13 +145,19 @@ class FakeDatabase {
   }
 }
 
-const fakeClient = (extract = vi.fn(() => Promise.resolve(result))): OcrClient => ({
+const fakeClient = (
+  extract = vi.fn(() => Promise.resolve(result)),
+): OcrClient => ({
   extract,
   phash: vi.fn(() => Promise.resolve("0123456789abcdef")),
 });
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
 });
 
 describe("OcrWorkerService", () => {
@@ -171,6 +185,15 @@ describe("OcrWorkerService", () => {
       preprocessConfig: { resize: { enabled: true, width: 800 } },
     });
     expect(database.items).toHaveLength(1);
+    expect(validation.validateReceipt).toHaveBeenCalledWith(
+      {
+        merchantName: "SHOP",
+        purchaseDate: new Date("2026-11-23T00:00:00.000Z"),
+        totalAmount: 100,
+      },
+      result.fields.items,
+      result.fields,
+    );
   });
 
   it("retries with 5s, 20s, 80s backoff and then fails", async () => {
@@ -185,18 +208,19 @@ describe("OcrWorkerService", () => {
         }),
         phash: vi.fn(() => Promise.resolve("hash")),
       },
-      { engine: "tesseract", maxAttempts: 3, retryBaseMs: 5000, retryFactor: 4 },
+      {
+        engine: "tesseract",
+        maxAttempts: 3,
+        retryBaseMs: 5000,
+        retryFactor: 4,
+      },
     );
 
     await service.processNext();
-    expect(database.receipt.nextAttemptAt?.getTime()).toBe(
-      Date.now() + 5000,
-    );
+    expect(database.receipt.nextAttemptAt?.getTime()).toBe(Date.now() + 5000);
     vi.setSystemTime(database.receipt.nextAttemptAt!);
     await service.processNext();
-    expect(database.receipt.nextAttemptAt?.getTime()).toBe(
-      Date.now() + 20000,
-    );
+    expect(database.receipt.nextAttemptAt?.getTime()).toBe(Date.now() + 20000);
     vi.setSystemTime(database.receipt.nextAttemptAt!);
     await service.processNext();
 
@@ -211,7 +235,10 @@ describe("OcrWorkerService", () => {
     const first = new OcrWorkerService(database.database, fakeClient(extract));
     const second = new OcrWorkerService(database.database, fakeClient(extract));
 
-    const claimed = await Promise.all([first.processNext(), second.processNext()]);
+    const claimed = await Promise.all([
+      first.processNext(),
+      second.processNext(),
+    ]);
 
     expect(claimed.filter(Boolean)).toHaveLength(1);
     expect(extract).toHaveBeenCalledTimes(1);
