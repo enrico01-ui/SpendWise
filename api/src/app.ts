@@ -8,6 +8,8 @@ import { notFound } from "./common/middleware/not-found.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { receiptRouter } from "./modules/receipts/receipts.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
+import cors from "cors";
+import { env } from "./config/env.js";
 
 export const createApp = () => {
   const app = express();
@@ -20,6 +22,18 @@ export const createApp = () => {
       customProps: (_request, response) => ({
         requestId: response.locals.requestId,
       }),
+    }),
+  );
+  app.use(
+    cors({
+      origin: env.APP_ORIGIN,
+      credentials: true,
+      methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowedHeaders: [
+        "Content-Type",
+        "Authorization",
+        "X-Requested-With",
+      ],
     }),
   );
   app.use(express.json({ limit: "100kb" }));
