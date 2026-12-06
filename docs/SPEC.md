@@ -38,6 +38,9 @@ src/
   modules/
     auth/
     receipts/
+    duplicates/
+    validation/
+    ocr-worker/
     health/
 ```
 
@@ -167,6 +170,7 @@ model Receipt {
   ocrConfidence Float?
   rawText       String?
   duplicateOfId String?
+  duplicateReviewedAt DateTime?
   confirmedAt   DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
@@ -238,6 +242,10 @@ PostgreSQL additionally requires:
 - No unique constraint for visually or textually similar receipts.
 
 Duplicates are indicated through `duplicateOfId`; two valid purchases on the same day remain separate receipts.
+Duplicate reasons are computed when a receipt is read and are not persisted.
+`duplicateReviewedAt` records when a user keeps a suspected duplicate. Matching
+thresholds live in `api/src/modules/duplicates/duplicates.config.ts`; the rule
+and its evaluation are documented in `docs/DUPLICATE_DECISION.md`.
 
 ## Express API
 
@@ -290,7 +298,11 @@ Receipt review request bodies:
   `OcrRun` records.
 - `GET /receipts/:id` includes the latest OCR run as
   `latestOcr: {engine, fields, durationMs}` or `null`; `duplicateOf` is
-  currently `null`.
+  `null` or `{id, merchantName, purchaseDate, totalAmount, reason}`.
+- `POST /receipts/:id/resolve-duplicate` accepts `{"action":"keep"}` to clear
+  the duplicate link and mark the receipt reviewed, or
+  `{"action":"discard"}` to delete the receipt and its image files. Both
+  actions are scoped to the authenticated user and return `200`.
 
 Auth request bodies:
 
@@ -419,6 +431,12 @@ Rules:
   confidence is not calibrated and must not drive decisions.
 
 The duplicate check compares a perceptual image hash and a combination of merchant similarity, purchase date, and total. Similar receipts are marked, not blocked.
+The worker checks for candidates after OCR only when `duplicateReviewedAt` is
+null. Candidate lookup is restricted to the same user and uses image-hash,
+purchase-date, and trigram-indexed merchant candidates. `decideDuplicate`
+flags a pair when the image hash distance is within the strict threshold, or
+when merchant similarity, purchase date, and total all match within their
+thresholds.
 
 ## OCR pipeline
 
@@ -468,6 +486,11 @@ The OCR service runs these steps for each `/ocr/extract` request:
 9. Validate fields and calculate warnings.
 10. Check duplicate hashes and fuzzy merchant matches.
 11. Apply rule-based categorization, with a classification model as a later comparison.
+
+The duplicate evaluation script reads `data/duplicate_pairs.csv`, fetches
+perceptual hashes from the OCR service, and writes metrics and a confusion
+matrix under `eval-results/`. Run it in the API container with
+`docker compose exec -T api npx tsx scripts/eval-duplicates.ts`.
 
 Each preprocessing step can be disabled independently. OCR engines and preprocessing options remain an explicit configuration contract.
 

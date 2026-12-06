@@ -17,6 +17,7 @@ import type {
   ReplaceReceiptItemsBody,
   UpdateReceiptBody,
 } from "./receipts.schemas.js";
+import { isDuplicate } from "../duplicates/duplicates.js";
 
 export type UploadedImage = { buffer: Buffer; extension: "jpg" | "png" };
 
@@ -169,7 +170,15 @@ export const getReceipt = async (userId: string, id: string) => {
     where: { id, userId },
     include: {
       items: true,
-      duplicateOf: true,
+      duplicateOf: {
+        select: {
+          id: true,
+          imageHash: true,
+          merchantName: true,
+          purchaseDate: true,
+          totalAmount: true,
+        },
+      },
       corrections: true,
       ocrRuns: {
         orderBy: { createdAt: "desc" },
@@ -181,6 +190,15 @@ export const getReceipt = async (userId: string, id: string) => {
   if (!receipt)
     throw new NotFoundError("Receipt not found", "RECEIPT_NOT_FOUND");
   const { ocrRuns, ...receiptData } = receipt;
+  const duplicateOf = receiptData.duplicateOf
+    ? {
+        id: receiptData.duplicateOf.id,
+        merchantName: receiptData.duplicateOf.merchantName,
+        purchaseDate: receiptData.duplicateOf.purchaseDate,
+        totalAmount: receiptData.duplicateOf.totalAmount,
+        reason: isDuplicate(receiptData, receiptData.duplicateOf).reason,
+      }
+    : null;
   return {
     ...receiptData,
     warnings: validateReceipt(
@@ -199,7 +217,7 @@ export const getReceipt = async (userId: string, id: string) => {
           durationMs: ocrRuns[0].durationMs,
         }
       : null,
-    duplicateOf: null,
+    duplicateOf,
   };
 };
 

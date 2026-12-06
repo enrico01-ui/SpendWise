@@ -3,7 +3,7 @@
 Reads the originals from data/receipts/ and writes one altered copy per
 receipt next to them (dup_<name>.jpg). Run from the project root:
 
-    .venv\Scripts\python scripts\make_duplicate_variants.py
+    .venv\\Scripts\\python scripts\\make_duplicate_variants.py
 
 The variants are synthetic (crop, rotation, brightness, compression, padding),
 not real retakes. Say so when you report the duplicate precision and recall.

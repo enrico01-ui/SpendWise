@@ -40,6 +40,13 @@ export type ReceiptReview = Receipt & {
   categoryId: number | null;
   items: ReceiptItem[];
   warnings: ReceiptWarning[];
+  duplicateOf: {
+    id: string;
+    merchantName: string | null;
+    purchaseDate: string | null;
+    totalAmount: number | null;
+    reason: "image" | "fields" | null;
+  } | null;
   latestOcr: {
     engine: string;
     fields: {

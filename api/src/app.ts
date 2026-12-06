@@ -10,6 +10,7 @@ import { receiptRouter } from "./modules/receipts/receipts.routes.js";
 import { healthRouter } from "./modules/health/health.routes.js";
 import cors from "cors";
 import { env } from "./config/env.js";
+import { duplicateRouter } from "./modules/duplicates/duplicates.routes.js";
 
 export const createApp = () => {
   const app = express();
@@ -29,17 +30,14 @@ export const createApp = () => {
       origin: env.APP_ORIGIN,
       credentials: true,
       methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-      allowedHeaders: [
-        "Content-Type",
-        "Authorization",
-        "X-Requested-With",
-      ],
+      allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
     }),
   );
   app.use(express.json({ limit: "100kb" }));
 
   app.use("/health", healthRouter);
   app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1/receipts", duplicateRouter);
   app.use("/api/v1/receipts", receiptRouter);
   app.use(notFound);
   app.use(errorHandler);

@@ -92,7 +92,15 @@ describe("getReceipt validation warnings", () => {
       where: { id: "receipt-1", userId: "user-1" },
       include: {
         items: true,
-        duplicateOf: true,
+        duplicateOf: {
+          select: {
+            id: true,
+            imageHash: true,
+            merchantName: true,
+            purchaseDate: true,
+            totalAmount: true,
+          },
+        },
         corrections: true,
         ocrRuns: {
           orderBy: { createdAt: "desc" },
@@ -100,6 +108,39 @@ describe("getReceipt validation warnings", () => {
           select: { engine: true, fields: true, durationMs: true },
         },
       },
+    });
+  });
+
+  it("returns duplicate details and computes the reason on read", async () => {
+    const duplicateOf = {
+      id: "receipt-duplicate",
+      imageHash: "0",
+      merchantName: "SHOP",
+      purchaseDate: new Date("2026-01-01T00:00:00.000Z"),
+      totalAmount: 100,
+    };
+    prisma.receipt.findFirst.mockResolvedValue({
+      id: "receipt-1",
+      userId: "user-1",
+      imageHash: "1",
+      merchantName: "SHOP",
+      purchaseDate: duplicateOf.purchaseDate,
+      totalAmount: 100,
+      items: [],
+      duplicateOf,
+      corrections: [],
+      ocrRuns: [],
+    });
+    validation.validateReceipt.mockReturnValue([]);
+
+    const receipt = await getReceipt("user-1", "receipt-1");
+
+    expect(receipt.duplicateOf).toEqual({
+      id: "receipt-duplicate",
+      merchantName: "SHOP",
+      purchaseDate: duplicateOf.purchaseDate,
+      totalAmount: 100,
+      reason: "image",
     });
   });
 

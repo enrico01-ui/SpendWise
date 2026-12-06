@@ -1,0 +1,4 @@
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+ALTER TABLE "Receipt"
+ADD COLUMN "duplicateReviewedAt" TIMESTAMP(3);

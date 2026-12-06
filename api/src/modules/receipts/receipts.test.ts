@@ -21,9 +21,13 @@ const receipts = vi.hoisted(() => ({
   confirmReceipt: vi.fn(),
   reprocessReceipt: vi.fn(),
 }));
+const duplicates = vi.hoisted(() => ({
+  resolveDuplicate: vi.fn(),
+}));
 
 vi.mock("../auth/auth.service.js", () => auth);
 vi.mock("./receipts.service.js", () => receipts);
+vi.mock("../duplicates/duplicates.service.js", () => duplicates);
 
 import { createApp } from "../../app.js";
 
@@ -279,7 +283,6 @@ describe("receipt routes", () => {
       id: "receipt-1",
       status: "UPLOADED",
     });
-
     const response = await request(app)
       .post(`/api/v1/receipts/${receiptId}/reprocess`)
       .set("Authorization", "Bearer valid")
@@ -295,6 +298,69 @@ describe("receipt routes", () => {
       {
         engine: "tesseract",
         preprocess: { grayscale: { enabled: true } },
+      },
+    );
+  });
+
+  it("keeps a duplicate receipt through the scoped resolve endpoint", async () => {
+    duplicates.resolveDuplicate.mockResolvedValue({
+      id: receiptId,
+      action: "keep",
+    });
+
+    const response = await request(app)
+      .post(`/api/v1/receipts/${receiptId}/resolve-duplicate`)
+      .set("Authorization", "Bearer valid")
+      .send({ action: "keep" });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ id: receiptId, action: "keep" });
+    expect(duplicates.resolveDuplicate).toHaveBeenCalledWith(
+      "user-1",
+      receiptId,
+      {
+        action: "keep",
+      },
+    );
+  });
+
+  it("discards a duplicate receipt through the resolve endpoint", async () => {
+    duplicates.resolveDuplicate.mockResolvedValue({
+      id: receiptId,
+      action: "discard",
+    });
+
+    const response = await request(app)
+      .post(`/api/v1/receipts/${receiptId}/resolve-duplicate`)
+      .set("Authorization", "Bearer valid")
+      .send({ action: "discard" });
+
+    expect(response.status).toBe(200);
+    expect(duplicates.resolveDuplicate).toHaveBeenCalledWith(
+      "user-1",
+      receiptId,
+      {
+        action: "discard",
+      },
+    );
+  });
+
+  it("returns 404 for a duplicate receipt outside the authenticated user's scope", async () => {
+    duplicates.resolveDuplicate.mockRejectedValue(
+      new AppError(404, "RECEIPT_NOT_FOUND", "Receipt not found"),
+    );
+
+    const response = await request(app)
+      .post(`/api/v1/receipts/${receiptId}/resolve-duplicate`)
+      .set("Authorization", "Bearer valid")
+      .send({ action: "keep" });
+
+    expect(response.status).toBe(404);
+    expect(duplicates.resolveDuplicate).toHaveBeenCalledWith(
+      "user-1",
+      receiptId,
+      {
+        action: "keep",
       },
     );
   });

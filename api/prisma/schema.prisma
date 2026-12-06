@@ -73,6 +73,7 @@ model Receipt {
   ocrConfidence Float?
   rawText       String?
   duplicateOfId String?
+  duplicateReviewedAt DateTime?
   confirmedAt   DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
