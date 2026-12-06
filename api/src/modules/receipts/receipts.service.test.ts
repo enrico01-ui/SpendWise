@@ -140,7 +140,7 @@ describe("getReceipt validation warnings", () => {
       merchantName: "SHOP",
       purchaseDate: duplicateOf.purchaseDate,
       totalAmount: 100,
-      reason: null,
+      reason: "image",
     });
   });
 

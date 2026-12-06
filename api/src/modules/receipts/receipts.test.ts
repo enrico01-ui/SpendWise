@@ -315,9 +315,13 @@ describe("receipt routes", () => {
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ id: receiptId, action: "keep" });
-    expect(duplicates.resolveDuplicate).toHaveBeenCalledWith("user-1", receiptId, {
-      action: "keep",
-    });
+    expect(duplicates.resolveDuplicate).toHaveBeenCalledWith(
+      "user-1",
+      receiptId,
+      {
+        action: "keep",
+      },
+    );
   });
 
   it("discards a duplicate receipt through the resolve endpoint", async () => {
@@ -332,9 +336,13 @@ describe("receipt routes", () => {
       .send({ action: "discard" });
 
     expect(response.status).toBe(200);
-    expect(duplicates.resolveDuplicate).toHaveBeenCalledWith("user-1", receiptId, {
-      action: "discard",
-    });
+    expect(duplicates.resolveDuplicate).toHaveBeenCalledWith(
+      "user-1",
+      receiptId,
+      {
+        action: "discard",
+      },
+    );
   });
 
   it("returns 404 for a duplicate receipt outside the authenticated user's scope", async () => {
@@ -348,9 +356,13 @@ describe("receipt routes", () => {
       .send({ action: "keep" });
 
     expect(response.status).toBe(404);
-    expect(duplicates.resolveDuplicate).toHaveBeenCalledWith("user-1", receiptId, {
-      action: "keep",
-    });
+    expect(duplicates.resolveDuplicate).toHaveBeenCalledWith(
+      "user-1",
+      receiptId,
+      {
+        action: "keep",
+      },
+    );
   });
 
   it("accepts valid PNG magic bytes", async () => {

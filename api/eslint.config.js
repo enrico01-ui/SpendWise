@@ -19,7 +19,7 @@ export default typescriptEslint.config(
       },
       parserOptions: {
         projectService: {
-          allowDefaultProject: ["vitest.config.ts", "scripts/*.ts"],
+          allowDefaultProject: ["vitest.config.ts"],
         },
         tsconfigRootDir: import.meta.dirname,
       },

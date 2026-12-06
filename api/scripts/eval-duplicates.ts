@@ -60,7 +60,7 @@ const readPairs = async (csvPath: string): Promise<PairRow[]> => {
   if (requiredHeaders.some((header) => !headers.includes(header))) {
     throw new Error("Duplicate evaluation CSV is missing required columns");
   }
-  return lines.filter(Boolean).map((line, index) => {
+  return lines.filter(Boolean).map((line: string, index: number) => {
     const cells = parseCsvRow(line);
     if (cells.length !== headers.length) {
       throw new Error(`Invalid CSV row ${index + 2}: wrong column count`);

@@ -9,9 +9,8 @@ type ReceiptUpdateManyArgs = {
 const prisma = vi.hoisted(() => ({
   $queryRaw: vi.fn(),
   receipt: {
-    updateMany: vi.fn<
-      (args: ReceiptUpdateManyArgs) => Promise<{ count: number }>
-    >(),
+    updateMany:
+      vi.fn<(args: ReceiptUpdateManyArgs) => Promise<{ count: number }>>(),
   },
 }));
 const receipts = vi.hoisted(() => ({

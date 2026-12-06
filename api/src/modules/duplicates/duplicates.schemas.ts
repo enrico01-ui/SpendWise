@@ -7,6 +7,4 @@ export const resolveDuplicateBodySchema = z
   .strict();
 
 export type DuplicateIdParams = z.infer<typeof duplicateIdParamsSchema>;
-export type ResolveDuplicateBody = z.infer<
-  typeof resolveDuplicateBodySchema
->;
+export type ResolveDuplicateBody = z.infer<typeof resolveDuplicateBodySchema>;

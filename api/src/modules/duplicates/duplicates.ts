@@ -1,4 +1,4 @@
-import { logger } from "../../common/logger.js";
+import { duplicateThresholds } from "./duplicates.config.js";
 
 export type DuplicateReason = "image" | "fields";
 
@@ -23,8 +23,6 @@ export type DuplicateResult = {
 };
 
 type DuplicateDecision = false | { reason: DuplicateReason };
-
-let warnedAboutDecision = false;
 
 const hashToBigInt = (hash: string): bigint => {
   const normalized = hash.replace(/^0x/i, "");
@@ -82,10 +80,7 @@ const dateDifferenceDays = (
   if (first === null || second === null) return null;
   const firstDate = new Date(first);
   const secondDate = new Date(second);
-  if (
-    Number.isNaN(firstDate.getTime()) ||
-    Number.isNaN(secondDate.getTime())
-  ) {
+  if (Number.isNaN(firstDate.getTime()) || Number.isNaN(secondDate.getTime())) {
     return null;
   }
   const utcDay = (date: Date) =>
@@ -93,15 +88,39 @@ const dateDifferenceDays = (
   return Math.abs(utcDay(firstDate) - utcDay(secondDate)) / 86_400_000;
 };
 
-export const decideDuplicate = (
-  _scores: DuplicateScores,
-): DuplicateDecision => {
-  void _scores;
-  if (!warnedAboutDecision) {
-    logger.warn("decideDuplicate not implemented");
-    warnedAboutDecision = true;
-  }
-  return false;
+const atMost = (value: number | null, limit: number): boolean =>
+  value !== null && value <= limit;
+
+const atLeast = (value: number | null, limit: number): boolean =>
+  value !== null && value >= limit;
+
+/**
+ * Flags a pair when either stage matches: a strict image match, or all three
+ * fields (merchant, date, total) matching. A missing score (null) means that
+ * stage cannot vote. When both stages match, the image is reported because it
+ * is the stronger evidence.
+ */
+export const decideDuplicate = (scores: DuplicateScores): DuplicateDecision => {
+  const imageMatch = atMost(
+    scores.imageHammingDistance,
+    duplicateThresholds.imageHammingDistance,
+  );
+  if (imageMatch) return { reason: "image" };
+
+  const fieldsMatch =
+    atLeast(
+      scores.merchantSimilarity,
+      duplicateThresholds.merchantSimilarity,
+    ) &&
+    atMost(
+      scores.purchaseDateDifferenceDays,
+      duplicateThresholds.purchaseDateDifferenceDays,
+    ) &&
+    atMost(
+      scores.totalAmountDifference,
+      duplicateThresholds.totalAmountDifference,
+    );
+  return fieldsMatch ? { reason: "fields" } : false;
 };
 
 export const isDuplicate = (

@@ -1,7 +1,5 @@
 import { Prisma } from "@prisma/client";
-import {
-  NotFoundError,
-} from "../../common/errors/app-error.js";
+import { NotFoundError } from "../../common/errors/app-error.js";
 import { prisma } from "../../database/prisma.js";
 import { deleteReceipt } from "../receipts/receipts.service.js";
 import { isDuplicate, type DuplicateRecord } from "./duplicates.js";

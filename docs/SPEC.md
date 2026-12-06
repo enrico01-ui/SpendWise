@@ -244,8 +244,8 @@ PostgreSQL additionally requires:
 Duplicates are indicated through `duplicateOfId`; two valid purchases on the same day remain separate receipts.
 Duplicate reasons are computed when a receipt is read and are not persisted.
 `duplicateReviewedAt` records when a user keeps a suspected duplicate. Matching
-thresholds in `api/src/modules/duplicates/duplicates.config.ts` are TODO values;
-until configured, duplicate decisions always return false.
+thresholds live in `api/src/modules/duplicates/duplicates.config.ts`; the rule
+and its evaluation are documented in `docs/DUPLICATE_DECISION.md`.
 
 ## Express API
 
@@ -434,8 +434,9 @@ The duplicate check compares a perceptual image hash and a combination of mercha
 The worker checks for candidates after OCR only when `duplicateReviewedAt` is
 null. Candidate lookup is restricted to the same user and uses image-hash,
 purchase-date, and trigram-indexed merchant candidates. `decideDuplicate`
-intentionally remains a false-returning stub until matching thresholds and
-rules are supplied.
+flags a pair when the image hash distance is within the strict threshold, or
+when merchant similarity, purchase date, and total all match within their
+thresholds.
 
 ## OCR pipeline
 
