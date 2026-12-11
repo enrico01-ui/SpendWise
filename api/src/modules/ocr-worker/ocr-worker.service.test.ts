@@ -30,6 +30,7 @@ type ReceiptState = {
   processingOverride: unknown;
   duplicateReviewedAt: Date | null;
   duplicateOfId: string | null;
+  categoryId: number | null;
   updatedAt: Date;
 };
 
@@ -65,7 +66,16 @@ class FakeDatabase {
     processingOverride: null,
     duplicateReviewedAt: null,
     duplicateOfId: null,
+    categoryId: null,
     updatedAt: new Date(),
+  };
+  public categories: {
+    id: number;
+    name: string;
+    keywords: string[];
+  }[] = [];
+  public readonly category = {
+    findMany: vi.fn(() => Promise.resolve(this.categories)),
   };
   public ocrRuns: unknown[] = [];
   public items: unknown[] = [];
@@ -92,6 +102,7 @@ class FakeDatabase {
         processingAttempts: this.receipt.processingAttempts,
         processingOverride: this.receipt.processingOverride,
         duplicateReviewedAt: this.receipt.duplicateReviewedAt,
+        categoryId: this.receipt.categoryId,
         merchantName: this.receipt.merchantName,
         purchaseDate: this.receipt.purchaseDate,
         totalAmount: this.receipt.totalAmount,
@@ -139,11 +150,26 @@ class FakeDatabase {
     update: (args: { data: Partial<ReceiptState> }) =>
       this.updateReceipt(args.data),
     updateMany: (args: {
-      where: { status: ReceiptState["status"]; updatedAt: { lt: Date } };
+      where: {
+        id?: string;
+        categoryId?: number | null;
+        status?: ReceiptState["status"];
+        updatedAt?: { lt: Date };
+      };
       data: Partial<ReceiptState>;
     }): Promise<{ count: number }> => {
+      if (args.where.id) {
+        if (
+          this.receipt.id !== args.where.id ||
+          this.receipt.categoryId !== args.where.categoryId
+        ) {
+          return Promise.resolve({ count: 0 });
+        }
+        return this.updateReceipt(args.data).then(() => ({ count: 1 }));
+      }
       if (
         this.receipt.status !== args.where.status ||
+        !args.where.updatedAt ||
         this.receipt.updatedAt >= args.where.updatedAt.lt
       ) {
         return Promise.resolve({ count: 0 });
@@ -159,6 +185,7 @@ class FakeDatabase {
       receipt: this.receiptUpdate,
       ocrRun: this.ocrRun,
       receiptItem: this.receiptItem,
+      category: this.category,
     } as unknown as PrismaClient;
   }
 }
@@ -202,6 +229,7 @@ describe("OcrWorkerService", () => {
       purchaseDate: new Date("2026-11-23T00:00:00.000Z"),
       totalAmount: 100,
     });
+
     expect(database.ocrRuns).toHaveLength(1);
     expect(extract).toHaveBeenCalledWith(
       database.receipt.imagePath,
@@ -221,6 +249,49 @@ describe("OcrWorkerService", () => {
       result.fields.items,
       result.fields,
     );
+  });
+
+  it("categorizes matching OCR items when the receipt has no chosen category", async () => {
+    const database = new FakeDatabase();
+    database.categories = [
+      { id: 2, name: "Belanja Harian", keywords: ["sabun"] },
+      { id: 1, name: "Makanan & Minuman", keywords: ["indomie"] },
+      { id: 7, name: "Lainnya", keywords: [] },
+    ];
+    const extracted: OcrExtractResult = {
+      ...result,
+      fields: {
+        ...result.fields,
+        items: [
+          { name: "Indomie Goreng", qty: 1, lineTotal: 10_000, confidence: 1 },
+          { name: "Sabun Mandi", qty: 1, lineTotal: 20_000, confidence: 1 },
+        ],
+      },
+    };
+    const service = new OcrWorkerService(
+      database.database,
+      fakeClient(vi.fn(() => Promise.resolve(extracted))),
+    );
+
+    await service.processNext();
+
+    expect(database.receipt.categoryId).toBe(2);
+    expect(database.items).toMatchObject([
+      { name: "Indomie Goreng", categoryId: 1 },
+      { name: "Sabun Mandi", categoryId: 2 },
+    ]);
+  });
+
+  it("does not overwrite a category already chosen by the user", async () => {
+    const database = new FakeDatabase();
+    database.receipt.categoryId = 42;
+    const service = new OcrWorkerService(database.database, fakeClient());
+
+    await service.processNext();
+
+    expect(database.receipt.categoryId).toBe(42);
+    expect(database.category.findMany).not.toHaveBeenCalled();
+    expect(database.items).toMatchObject([{ categoryId: null }]);
   });
 
   it("uses a receipt's engine and preprocessing overrides", async () => {

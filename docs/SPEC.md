@@ -39,6 +39,7 @@ src/
     auth/
     receipts/
     duplicates/
+    categories/
     validation/
     ocr-worker/
     health/
@@ -308,6 +309,32 @@ Auth request bodies:
 
 - Register: `{"email","password","name"}`
 - Login: `{"email","password"}`
+
+Category request and behavior:
+
+- `GET /categories` returns an array containing default categories
+  (`userId: null`) and only the authenticated user's categories.
+- `POST /categories` accepts `{"name","keywords"}`; `keywords` may be omitted
+  and defaults to an empty array. `PATCH /categories/:id` accepts either or
+  both fields and rejects an empty body.
+- Category names and keywords are trimmed. Keyword matching is
+  case-insensitive substring matching against merchant and item names.
+- Receipt categorization uses the category with the greatest sum of matched
+  item `lineTotal` values. A tie is resolved by the lowest category ID. If no
+  item matches, a merchant match is used; otherwise the category named
+  `Lainnya` is used. The result's `score` is the matched-item total (zero for
+  merchant-only or fallback matches), and `matchedKeywords` lists the unique
+  matched keywords for the selected category.
+- Each matching receipt item receives its matched category. The worker only
+  sets an automatic receipt category when no category has already been
+  selected.
+- Users may update and delete only their own categories; default categories
+  cannot be changed through the API. Deleting a category clears its category
+  reference from receipts and items. A category referenced by a budget cannot
+  be deleted and returns `409 CATEGORY_IN_USE`.
+- Default categories and their editable keyword lists are in
+  `api/prisma/seed/categories.ts`. Seeding is idempotent, runs when the API
+  starts in development, and can be run with `npm run seed` from `api/`.
 - Refresh: no request body
 
 Register and login set `refresh_token` as an HttpOnly, SameSite=Strict cookie and return:
