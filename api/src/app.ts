@@ -11,6 +11,7 @@ import { healthRouter } from "./modules/health/health.routes.js";
 import cors from "cors";
 import { env } from "./config/env.js";
 import { duplicateRouter } from "./modules/duplicates/duplicates.routes.js";
+import { categoriesRouter } from "./modules/categories/categories.routes.js";
 
 export const createApp = () => {
   const app = express();
@@ -37,6 +38,7 @@ export const createApp = () => {
 
   app.use("/health", healthRouter);
   app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1/categories", categoriesRouter);
   app.use("/api/v1/receipts", duplicateRouter);
   app.use("/api/v1/receipts", receiptRouter);
   app.use(notFound);

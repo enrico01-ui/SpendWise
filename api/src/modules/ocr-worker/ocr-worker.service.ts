@@ -3,6 +3,8 @@ import { env } from "../../config/env.js";
 import { prisma } from "../../database/prisma.js";
 import { validateReceipt } from "../validation/validation.service.js";
 import { findDuplicate } from "../duplicates/duplicates.service.js";
+import { categorize, categorizeItem } from "../categories/categorizer.js";
+import type { CategorizerCategory } from "../categories/categorizer.js";
 import type { OcrClient, OcrExtractResult } from "./ocr-client.js";
 
 type ClaimedReceipt = {
@@ -12,6 +14,7 @@ type ClaimedReceipt = {
   processingAttempts: number;
   processingOverride: Prisma.JsonValue | null;
   duplicateReviewedAt: Date | null;
+  categoryId: number | null;
   merchantName: string | null;
   purchaseDate: Date | null;
   totalAmount: number | null;
@@ -35,7 +38,7 @@ const claimQuery = Prisma.sql`
   WHERE receipt."id" = candidate."id"
   RETURNING receipt."id", receipt."userId", receipt."imagePath",
     receipt."processingAttempts", receipt."processingOverride",
-    receipt."duplicateReviewedAt", receipt."merchantName",
+    receipt."duplicateReviewedAt", receipt."categoryId", receipt."merchantName",
     receipt."purchaseDate", receipt."totalAmount"
 `;
 
@@ -120,6 +123,25 @@ export class OcrWorkerService {
       this.client.phash(receipt.imagePath),
     ]);
     const fields = extracted.fields;
+    const categories: CategorizerCategory[] =
+      receipt.categoryId === null
+        ? await this.database.category.findMany({
+            where: {
+              OR: [{ userId: null }, { userId: receipt.userId }],
+            },
+            select: { id: true, name: true, keywords: true },
+          })
+        : [];
+    const categorization =
+      receipt.categoryId === null
+        ? categorize(
+            typeof fields.merchant.value === "string"
+              ? fields.merchant.value
+              : receipt.merchantName,
+            fields.items,
+            categories,
+          )
+        : null;
     const updateData: Prisma.ReceiptUncheckedUpdateInput = {
       status: "NEEDS_REVIEW",
       rawText: extracted.rawText,
@@ -175,13 +197,32 @@ export class OcrWorkerService {
         where: { receiptId: receipt.id },
       });
       if (fields.items.length > 0) {
+        let canApplyItemCategories = false;
+        if (categorization?.categoryId !== null && categorization) {
+          const categoryUpdate = await transaction.receipt.updateMany({
+            where: { id: receipt.id, categoryId: null },
+            data: { categoryId: categorization.categoryId },
+          });
+          canApplyItemCategories = categoryUpdate.count > 0;
+        }
         await transaction.receiptItem.createMany({
-          data: fields.items.map((item) => ({
-            receiptId: receipt.id,
-            name: item.name,
-            qty: item.qty,
-            lineTotal: item.lineTotal,
-          })),
+          data: fields.items.map((item) => {
+            const itemMatch = canApplyItemCategories
+              ? categorizeItem(item.name, categories)
+              : null;
+            return {
+              receiptId: receipt.id,
+              name: item.name,
+              qty: item.qty,
+              lineTotal: item.lineTotal,
+              categoryId: itemMatch?.categoryId ?? null,
+            };
+          }),
+        });
+      } else if (categorization?.categoryId !== null && categorization) {
+        await transaction.receipt.updateMany({
+          where: { id: receipt.id, categoryId: null },
+          data: { categoryId: categorization.categoryId },
         });
       }
       await transaction.receipt.update({
