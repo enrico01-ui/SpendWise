@@ -4,6 +4,8 @@ import pytesseract
 import pytest
 from fastapi.testclient import TestClient
 
+from app import engines
+from app.engines import available_engines
 from app.main import app
 from app.parser import ParsedItem
 from app.pipeline import ExtractResult
@@ -23,7 +25,10 @@ def test_health_lists_available_engines() -> None:
     response = client.get("/health")
 
     assert response.status_code == 200
-    assert response.json() == {"status": "ok", "engines": ["tesseract"]}
+    assert response.json() == {
+        "status": "ok",
+        "engines": available_engines(),
+    }
 
 
 def test_extract_recognizes_synthetic_text_when_tesseract_is_available() -> None:
@@ -79,6 +84,56 @@ def test_unknown_engine_returns_standard_422_error() -> None:
     error = response.json()["error"]
     assert set(error) == {"code", "message", "details"}
     assert error["code"] == "VALIDATION_ERROR"
+
+
+def test_unavailable_paddle_engine_returns_standard_503_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.engines._paddleocr_is_installed",
+        lambda: False,
+    )
+    image = np.full((100, 100, 3), 255, dtype=np.uint8)
+
+    response = client.post(
+        "/ocr/extract",
+        data={"engine": "paddleocr", "preprocess": "{}"},
+        files={"image": ("image.png", png_bytes(image), "image/png")},
+    )
+
+    assert response.status_code == 503
+    error = response.json()["error"]
+    assert set(error) == {"code", "message", "details"}
+    assert error["code"] == "HTTP_ERROR"
+    assert "INSTALL_PADDLE=true" in error["message"]
+    assert client.get("/health").json()["engines"] == ["tesseract"]
+
+
+def test_paddle_import_failure_returns_503_and_removes_engine_from_health(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    paddle_engine = engines._PADDLEOCR_ENGINE
+    monkeypatch.setattr(engines, "_paddleocr_is_installed", lambda: True)
+    monkeypatch.setattr(paddle_engine, "_model", None)
+    monkeypatch.setattr(paddle_engine, "_load_failed", False)
+
+    def fail_import(name: str) -> object:
+        assert name == "paddleocr"
+        raise ImportError("paddle runtime missing")
+
+    monkeypatch.setattr(engines.importlib, "import_module", fail_import)
+    image = np.full((100, 100, 3), 255, dtype=np.uint8)
+    response = client.post(
+        "/ocr/extract",
+        data={"engine": "paddleocr", "preprocess": "{}"},
+        files={"image": ("image.png", png_bytes(image), "image/png")},
+    )
+
+    assert response.status_code == 503
+    error = response.json()["error"]
+    assert set(error) == {"code", "message", "details"}
+    assert "PaddleOCR could not be loaded" in error["message"]
+    assert client.get("/health").json()["engines"] == ["tesseract"]
 
 
 def test_extract_uses_shared_pipeline_with_preprocess_config(

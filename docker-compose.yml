@@ -45,6 +45,19 @@ services:
       - ./data:/app/data:ro
       - ./eval-results:/app/eval-results
 
+  ocr-paddle:
+    profiles: ["paddle"]
+    build:
+      context: ./ocr
+      args:
+        INSTALL_PADDLE: "true"
+    environment:
+      OCR_PORT: ${OCR_PORT:-8000}
+    volumes:
+      - uploads:/app/uploads
+      - ./data:/app/data:ro
+      - ./eval-results:/app/eval-results
+
   web:
     build:
       context: ./web

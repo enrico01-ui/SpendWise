@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 from typing import Sequence
 
-from app.engines import available_engines
+from app.engines import supported_engines
 from app.images import decode_image
 from app.pipeline import run_pipeline
 
@@ -37,7 +37,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--preset", type=validate_preset, default="none")
     parser.add_argument(
         "--engine",
-        choices=available_engines(),
+        choices=supported_engines(),
         default="tesseract",
     )
     parser.add_argument("--json", action="store_true")

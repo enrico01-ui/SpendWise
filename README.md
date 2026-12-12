@@ -31,6 +31,15 @@ The API applies the Prisma migrations when its container starts. PostgreSQL data
 stored in the `postgres_data` volume and receipt uploads are shared by the API and
 OCR services through the `uploads` volume.
 
+To use the optional PaddleOCR engine, set `OCR_URL=http://ocr-paddle:8000` in
+`.env` and start the Paddle profile:
+
+```sh
+docker compose --profile paddle up --build
+```
+
+The default OCR image does not install PaddleOCR.
+
 ## Continuous integration
 
 GitHub Actions runs on every push and pull request. The workflow tests the API

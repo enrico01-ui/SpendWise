@@ -259,9 +259,24 @@ def test_test_split_requires_explicit_confirmation() -> None:
     assert parse_args(arguments + ["--confirm-test"]).confirm_test is True
 
 
+def test_eval_cli_accepts_paddleocr() -> None:
+    arguments = [
+        "--engine",
+        "paddleocr",
+        "--preprocess",
+        "configs/none.json",
+        "--split",
+        "dev",
+        "--label",
+        "paddle-check",
+    ]
+
+    assert parse_args(arguments).engine == "paddleocr"
+
+
 def test_reports_write_markdown_json_and_errors_csv(tmp_path: Path) -> None:
     summary = {
-        "engine": "tesseract",
+        "engine": "paddleocr",
         "split": "dev",
         "receipts": 1,
         "failures": 0,
@@ -329,6 +344,7 @@ def test_reports_write_markdown_json_and_errors_csv(tmp_path: Path) -> None:
     )
 
     assert markdown_path.name == "20261126-010203-baseline.md"
+    assert "- Engine: `paddleocr`" in markdown
     assert "| Date exact-match accuracy | N/A | 0 |" in markdown
     assert "| Total exact-match accuracy | 100.0% | 1 |" in markdown
     assert "## Confidence calibration (dev only)" in markdown

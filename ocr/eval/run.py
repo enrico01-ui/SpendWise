@@ -7,13 +7,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Sequence
 
-from app.engines import available_engines
+from app.engines import supported_engines
 from eval.core import evaluate
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Evaluate OCR against labels")
-    parser.add_argument("--engine", required=True, choices=available_engines())
+    parser.add_argument("--engine", required=True, choices=supported_engines())
     parser.add_argument("--preprocess", required=True, type=Path)
     parser.add_argument("--split", required=True, choices=("dev", "test"))
     parser.add_argument("--label", required=True)

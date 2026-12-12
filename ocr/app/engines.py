@@ -1,5 +1,9 @@
+import importlib
+import importlib.util
+import math
+import sys
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Callable, Protocol, cast
 
 import numpy as np
 import pytesseract
@@ -30,6 +34,15 @@ class OcrResult:
 class OcrEngine(Protocol):
     def extract(self, image: np.ndarray) -> OcrResult:
         ...
+
+
+class PaddleOcrModel(Protocol):
+    def ocr(self, image: np.ndarray, cls: bool = True) -> object:
+        ...
+
+
+class OcrEngineUnavailableError(RuntimeError):
+    pass
 
 
 class TesseractEngine:
@@ -79,8 +92,129 @@ class TesseractEngine:
         )
 
 
+class PaddleOcrEngine:
+    def __init__(self) -> None:
+        self._model: PaddleOcrModel | None = None
+        self._load_failed = False
+
+    @property
+    def available(self) -> bool:
+        return not self._load_failed and _paddleocr_is_installed()
+
+    @property
+    def unavailable_message(self) -> str:
+        if self._load_failed:
+            return (
+                "PaddleOCR could not be loaded. Check that the optional "
+                "PaddleOCR dependencies are installed and compatible."
+            )
+        return (
+            "PaddleOCR is not installed. Build the OCR image with "
+            "INSTALL_PADDLE=true to enable this engine."
+        )
+
+    def extract(self, image: np.ndarray) -> OcrResult:
+        result = self._get_model().ocr(image, cls=True)
+        detected_lines = self._parse_lines(result)
+        detected_lines.sort(key=lambda line: (line[0], line[1]))
+        lines = tuple(line[2] for line in detected_lines)
+        confidence = (
+            sum(line.words[0].confidence for line in lines) / len(lines)
+            if lines
+            else 0.0
+        )
+        return OcrResult(
+            raw_text="\n".join(line.text for line in lines),
+            confidence=confidence,
+            lines=lines,
+        )
+
+    def _get_model(self) -> PaddleOcrModel:
+        if self._model is not None:
+            return self._model
+        if self._load_failed:
+            raise OcrEngineUnavailableError(self.unavailable_message)
+
+        try:
+            module = importlib.import_module("paddleocr")
+            factory = cast(
+                Callable[..., PaddleOcrModel] | None,
+                getattr(module, "PaddleOCR", None),
+            )
+            if factory is None:
+                raise ImportError("paddleocr does not expose PaddleOCR")
+            self._model = factory(lang="en", use_angle_cls=True)
+        except Exception as error:
+            self._load_failed = True
+            raise OcrEngineUnavailableError(
+                self.unavailable_message
+            ) from error
+        return self._model
+
+    @staticmethod
+    def _parse_lines(
+        result: object,
+    ) -> list[tuple[float, float, OcrLine]]:
+        if result is None:
+            return []
+        if not isinstance(result, list):
+            raise RuntimeError("PaddleOCR returned an invalid result")
+        if not result:
+            return []
+        page = result[0]
+        if page is None:
+            return []
+        if not isinstance(page, list):
+            raise RuntimeError("PaddleOCR returned an invalid page")
+
+        detected_lines: list[tuple[float, float, OcrLine]] = []
+        for detection in page:
+            if not isinstance(detection, (tuple, list)) or len(detection) != 2:
+                raise RuntimeError("PaddleOCR returned an invalid text line")
+            box, recognition = detection
+            if not isinstance(recognition, (tuple, list)) or len(recognition) != 2:
+                raise RuntimeError("PaddleOCR returned an invalid recognition")
+            text, raw_confidence = recognition
+            if not isinstance(text, str):
+                raise RuntimeError("PaddleOCR returned non-text recognition")
+            text = text.strip()
+            if not text:
+                continue
+
+            points = np.asarray(box, dtype=np.float64)
+            if points.ndim != 2 or points.shape[0] == 0 or points.shape[1] < 2:
+                raise RuntimeError("PaddleOCR returned an invalid text box")
+            confidence = float(raw_confidence)
+            if not math.isfinite(confidence) or not 0 <= confidence <= 1:
+                raise RuntimeError("PaddleOCR returned an invalid confidence")
+            words = tuple(
+                OcrWord(text=word, confidence=confidence)
+                for word in text.split()
+            )
+            line = OcrLine(text=text, words=words)
+            detected_lines.append(
+                (
+                    float(points[:, 1].min()),
+                    float(points[:, 0].min()),
+                    line,
+                )
+            )
+        return detected_lines
+
+
+def _paddleocr_is_installed() -> bool:
+    if "paddleocr" in sys.modules:
+        return True
+    try:
+        return importlib.util.find_spec("paddleocr") is not None
+    except (ImportError, ValueError):
+        return False
+
+
+_PADDLEOCR_ENGINE = PaddleOcrEngine()
 _ENGINES: dict[str, OcrEngine] = {
     "tesseract": TesseractEngine(),
+    "paddleocr": _PADDLEOCR_ENGINE,
 }
 
 
@@ -90,5 +224,20 @@ def get_engine(name: str) -> OcrEngine:
     return _ENGINES[name]
 
 
-def available_engines() -> list[str]:
+def supported_engines() -> list[str]:
     return sorted(_ENGINES)
+
+
+def available_engines() -> list[str]:
+    return sorted(
+        name
+        for name, engine in _ENGINES.items()
+        if not isinstance(engine, PaddleOcrEngine) or engine.available
+    )
+
+
+def engine_unavailable_message(name: str) -> str:
+    engine = get_engine(name)
+    if isinstance(engine, PaddleOcrEngine):
+        return engine.unavailable_message
+    return f"OCR engine is unavailable: {name}"
