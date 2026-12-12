@@ -12,9 +12,11 @@ function AuthPage({ register = false }: { register?: boolean }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const destination =
+    (location.state as { from?: { pathname?: string } } | null)?.from
+      ?.pathname ?? "/dashboard";
 
   if (!isLoading && user) {
-    const destination = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname ?? "/receipts";
     return <Navigate to={destination} replace />;
   }
 
@@ -28,7 +30,7 @@ function AuthPage({ register = false }: { register?: boolean }) {
     try {
       if (register) await registerUser(name.trim(), email.trim(), password);
       else await login(email.trim(), password);
-      navigate("/receipts", { replace: true });
+      navigate(destination, { replace: true });
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Authentication failed");
     } finally {

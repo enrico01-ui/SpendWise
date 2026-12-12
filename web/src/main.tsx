@@ -13,6 +13,7 @@ import { LoginPage, RegisterPage } from "./pages/AuthPages";
 import { ReceiptsPage } from "./pages/ReceiptsPage";
 import { ReceiptDetailPage } from "./pages/ReceiptDetailPage";
 import { ReceiptReviewPage } from "./pages/ReceiptReviewPage";
+import { DashboardPage } from "./pages/DashboardPage";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -28,6 +29,8 @@ const router = createBrowserRouter([
       {
         element: <AppShell />,
         children: [
+          { path: "/", element: <Navigate to="/dashboard" replace /> },
+          { path: "/dashboard", element: <DashboardPage /> },
           { path: "/receipts", element: <ReceiptsPage /> },
           { path: "/receipts/:id", element: <ReceiptDetailPage /> },
           { path: "/receipts/:id/review", element: <ReceiptReviewPage /> },
@@ -35,7 +38,7 @@ const router = createBrowserRouter([
       },
     ],
   },
-  { path: "*", element: <Navigate to="/receipts" replace /> },
+  { path: "*", element: <Navigate to="/dashboard" replace /> },
 ]);
 
 createRoot(document.getElementById("root")!).render(

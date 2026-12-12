@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { apiRequest, getAccessToken } from "../lib/api";
 import type { Receipt, ReceiptStatus } from "../types/receipt";
 import { Button, Card, ErrorState, LoadingState } from "../components/ui";
@@ -26,6 +26,7 @@ export const getReceiptRefetchInterval = (items: Receipt[] | undefined) =>
 
 export function ReceiptsPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState(1);
@@ -34,11 +35,21 @@ export function ReceiptsPage() {
   const [fileError, setFileError] = useState("");
   const [progress, setProgress] = useState(0);
 
+  const filters = new URLSearchParams();
+  for (const key of ["categoryId", "from", "to"]) {
+    const value = searchParams.get(key);
+    if (value) filters.set(key, value);
+  }
+  const filterKey = filters.toString();
   const query = useQuery({
-    queryKey: ["receipts", page],
+    queryKey: ["receipts", page, filterKey],
     placeholderData: keepPreviousData,
-    queryFn: () =>
-      apiRequest<ReceiptList>(`/receipts?page=${page}&pageSize=20`),
+    queryFn: () => {
+      const params = new URLSearchParams(filterKey);
+      params.set("page", String(page));
+      params.set("pageSize", "20");
+      return apiRequest<ReceiptList>(`/receipts?${params.toString()}`);
+    },
     refetchInterval: (result) =>
       getReceiptRefetchInterval(result.state.data?.items),
   });
