@@ -40,6 +40,7 @@ src/
     receipts/
     duplicates/
     categories/
+    analytics/
     validation/
     ocr-worker/
     health/
@@ -281,6 +282,32 @@ Express routes use the `/api/v1` prefix. `/health` is a root-level health endpoi
 | GET | `/export/receipts.csv` | Export confirmed receipts | `200` |
 | GET | `/health` | Health check | `200 {status:"ok"}` |
 | GET | `/health/ready` | Database readiness check | `200 {status:"ready"}` or `503` |
+
+### Analytics
+
+All analytics endpoints require authentication and include only the current
+user's `CONFIRMED` receipts with a `purchaseDate`. Date ranges are inclusive,
+and dates/months are interpreted in UTC.
+
+- `GET /analytics/summary?month=YYYY-MM` defaults to the current UTC month.
+  Returns `{month,totalAmount,receiptCount,averageAmount,change}`, where
+  `change` is `{amount,percentage}` compared with the previous month.
+  Amounts and averages are integer rupiah; the average is rounded to the
+  nearest rupiah. `percentage` is `null` when the previous month's total is 0.
+- `GET /analytics/by-category?from=YYYY-MM-DD&to=YYYY-MM-DD` returns
+  `{categoryId,categoryName,totalAmount,receiptCount}` rows, ordered by spending
+  descending. Both dates are required; uncategorized receipts use null category
+  fields.
+- `GET /analytics/trend?granularity=week|month&from=YYYY-MM-DD&to=YYYY-MM-DD`
+  returns `{granularity,periods}`, with each period shaped as
+  `{period,totalAmount,receiptCount}`. Periods without receipts are included
+  with zero totals; weekly periods start on Monday.
+- `GET /analytics/top-merchants?from=YYYY-MM-DD&to=YYYY-MM-DD&limit=10`
+  returns `{merchantName,totalAmount,receiptCount}` rows ordered by spending
+  descending. `limit` defaults to 10.
+
+Invalid analytics query parameters and reversed date ranges return HTTP `422`
+in the standard error format.
 
 Receipt review request bodies:
 
