@@ -1,0 +1,202 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { CategoryChart, TrendChart } from "../components/AnalyticsCharts";
+import { DashboardPage } from "../pages/DashboardPage";
+import { formatRupiah } from "../lib/format";
+import { ReceiptsPage } from "../pages/ReceiptsPage";
+
+const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
+vi.mock("../lib/api", () => api);
+
+afterEach(cleanup);
+
+function CurrentRoute() {
+  const location = useLocation();
+  return <div>{`${location.pathname}${location.search}`}</div>;
+}
+
+const renderDashboard = () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <Routes>
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/receipts" element={<div>Receipt upload page</div>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+};
+
+describe("dashboard", () => {
+  it("formats integer rupiah using Indonesian separators", () => {
+    const formatted = formatRupiah(1234567);
+
+    expect(formatted).toContain("Rp");
+    expect(formatted).toContain("1.234.567");
+  });
+
+  it("shows an empty state with a link to upload receipts", async () => {
+    const user = userEvent.setup();
+    api.apiRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/analytics/summary")) {
+        return Promise.resolve({
+          month: "2026-02",
+          totalAmount: 0,
+          receiptCount: 0,
+          averageAmount: 0,
+          change: { amount: 0, percentage: null },
+        });
+      }
+      if (path.startsWith("/analytics/trend")) {
+        return Promise.resolve({ granularity: "week", periods: [] });
+      }
+      return Promise.resolve([]);
+    });
+
+    renderDashboard();
+
+    expect(
+      await screen.findByText("No confirmed receipts for this month."),
+    ).toBeInTheDocument();
+    await user.click(await screen.findByRole("link", { name: "Upload a receipt" }));
+    expect(await screen.findByText("Receipt upload page")).toBeInTheDocument();
+  });
+
+  it("renders line and category charts with one data point", async () => {
+    const onCategoryClick = vi.fn();
+    const { container } = render(
+      <div>
+        <TrendChart
+          granularity="week"
+          data={[{ period: "2026-02-02", totalAmount: 1000, receiptCount: 1 }]}
+        />
+        <CategoryChart
+          data={[
+            {
+              categoryId: 7,
+              categoryName: "Groceries",
+              totalAmount: 1000,
+              receiptCount: 1,
+            },
+          ]}
+          onCategoryClick={onCategoryClick}
+        />
+      </div>,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelectorAll(".recharts-surface")).toHaveLength(2);
+    });
+    const bar = container.querySelector(".recharts-rectangle");
+    expect(bar).not.toBeNull();
+    if (bar) fireEvent.click(bar);
+    expect(onCategoryClick).toHaveBeenCalledWith(7);
+  });
+
+  it("requests receipts with the selected category and date range", async () => {
+    api.apiRequest.mockImplementation(() =>
+      Promise.resolve({ items: [], page: 1, pageSize: 20, total: 0 }),
+    );
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter
+          initialEntries={[
+            "/receipts?categoryId=7&from=2026-02-01&to=2026-02-28",
+          ]}
+        >
+          <Routes>
+            <Route path="/receipts" element={<ReceiptsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByText("No receipts yet.")).toBeInTheDocument();
+    expect(api.apiRequest).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "categoryId=7&from=2026-02-01&to=2026-02-28&page=1&pageSize=20",
+      ),
+    );
+  });
+
+  it("navigates from a category bar to category and month-filtered receipts", async () => {
+    api.apiRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/analytics/summary")) {
+        return Promise.resolve({
+          month: "2026-02",
+          totalAmount: 1000,
+          receiptCount: 1,
+          averageAmount: 1000,
+          change: { amount: 0, percentage: null },
+        });
+      }
+      if (path.startsWith("/analytics/by-category")) {
+        return Promise.resolve([
+          {
+            categoryId: 7,
+            categoryName: "Groceries",
+            totalAmount: 1000,
+            receiptCount: 1,
+          },
+        ]);
+      }
+      if (path.startsWith("/analytics/trend")) {
+        return Promise.resolve({
+          granularity: "week",
+          periods: [
+            { period: "2026-02-02", totalAmount: 1000, receiptCount: 1 },
+          ],
+        });
+      }
+      return Promise.resolve([]);
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const month = new Date().toISOString().slice(0, 7);
+    const monthStart = new Date(`${month}-01T00:00:00.000Z`);
+    monthStart.setUTCMonth(monthStart.getUTCMonth() + 1, 0);
+    const monthEnd = monthStart.toISOString().slice(0, 10);
+
+    const { container } = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <Routes>
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/receipts" element={<CurrentRoute />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    let bar: Element | null = null;
+    await waitFor(() => {
+      bar = container.querySelector(".recharts-rectangle");
+      expect(bar).not.toBeNull();
+    });
+    if (bar) fireEvent.click(bar);
+
+    expect(
+      await screen.findByText(
+        `/receipts?categoryId=7&from=${month}-01&to=${monthEnd}`,
+      ),
+    ).toBeInTheDocument();
+  });
+});

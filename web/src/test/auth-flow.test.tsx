@@ -38,6 +38,24 @@ describe("login form", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("valid email");
   });
 
+  it("sends a successful login to the dashboard by default", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/dashboard" element={<div>Dashboard home</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText("Email"), "user@example.com");
+    await user.type(screen.getByLabelText("Password"), "password");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect(await screen.findByText("Dashboard home")).toBeInTheDocument();
+  });
+
   describe("protected route", () => {
     it("redirects unauthenticated users to login", () => {
       authState.user = null;
