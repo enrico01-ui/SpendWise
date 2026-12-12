@@ -1,6 +1,7 @@
 import type { RequestHandler } from "express";
 import type { Response } from "express";
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
+import { AppError } from "../errors/app-error.js";
 
 type ValidationSchemas = {
   body?: ZodType;
@@ -9,13 +10,29 @@ type ValidationSchemas = {
 };
 
 export const validate =
-  (schemas: ValidationSchemas): RequestHandler =>
+  (schemas: ValidationSchemas, invalidStatus = 400): RequestHandler =>
   (request, response, next) => {
     const parsed: { body?: unknown; query?: unknown; params?: unknown } = {};
 
-    if (schemas.body) parsed.body = schemas.body.parse(request.body);
-    if (schemas.query) parsed.query = schemas.query.parse(request.query);
-    if (schemas.params) parsed.params = schemas.params.parse(request.params);
+    try {
+      if (schemas.body) parsed.body = schemas.body.parse(request.body);
+      if (schemas.query) parsed.query = schemas.query.parse(request.query);
+      if (schemas.params) parsed.params = schemas.params.parse(request.params);
+    } catch (error) {
+      if (invalidStatus !== 400 && error instanceof z.ZodError) {
+        next(
+          new AppError(
+            invalidStatus,
+            "VALIDATION_ERROR",
+            "Invalid request",
+            z.flattenError(error),
+          ),
+        );
+        return;
+      }
+      next(error);
+      return;
+    }
 
     response.locals.validated = parsed;
     next();
