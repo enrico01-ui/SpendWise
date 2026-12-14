@@ -72,7 +72,7 @@ Rules:
 | Public API | Node.js, Express, TypeScript, Prisma |
 | Database | PostgreSQL |
 | Authentication | JWT access and refresh tokens, bcrypt |
-| OCR service | Python 3.11, FastAPI, OpenCV, Tesseract, PaddleOCR |
+| OCR service | Python 3.11, FastAPI, OpenCV, Tesseract, PaddleOCR, scikit-learn, joblib |
 | Infrastructure | Docker Compose |
 | HTTP security | Helmet, same-origin proxy design, CSRF header and origin checks, express-rate-limit |
 | Logging | Pino and pino-http |
