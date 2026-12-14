@@ -1,17 +1,18 @@
 param(
     [string]$Label = "baseline",
-    [ValidateSet("tesseract")][string]$Engine = "tesseract",
+    [ValidateSet("tesseract", "paddleocr")][string]$Engine = "tesseract",
     [string]$Preset = "none",
     [ValidateSet("dev", "test")][string]$Split = "dev",
     [switch]$ConfirmTest
 )
 
 $repositoryRoot = Split-Path -Parent $PSScriptRoot
+$service = if ($Engine -eq "paddleocr") { "ocr-paddle" } else { "ocr" }
 $dockerExitCode = 0
 Push-Location $repositoryRoot
 try {
     $arguments = @(
-        "compose", "exec", "-T", "ocr", "python", "-m", "eval.run",
+        "compose", "--profile", "paddle", "exec", "-T", $service, "python", "-m", "eval.run",
         "--engine", $Engine,
         "--preprocess", "configs/$Preset.json",
         "--split", $Split,

@@ -445,6 +445,13 @@ The `/ocr/extract` response contract is:
 }
 ```
 
+Tesseract is installed by default. PaddleOCR is optional and is installed only
+when the `paddle` Docker Compose profile is enabled; configure `OCR_URL` to
+`http://ocr-paddle:8000` to route the API worker to that service. The health
+endpoint lists only currently available engines. An unknown engine returns 422,
+while a supported but unavailable PaddleOCR engine returns HTTP 503 in the
+standard error format.
+
 ## Validation rules
 
 Every receipt that finishes OCR enters `NEEDS_REVIEW` (the status enum has no
@@ -531,10 +538,12 @@ The OCR service runs these steps for each `/ocr/extract` request:
 2. Decode the bytes into an image array; reject undecodable input.
 3. Validate the preprocessing config with `PreprocessConfig`.
 4. Run the enabled preprocessing steps in the fixed order above.
-5. Select the OCR engine (`tesseract`, `--psm 6`, languages `ind+eng`).
+5. Select the OCR engine (`tesseract`, `--psm 6`, languages `ind+eng`; or
+   optional PaddleOCR with English recognition).
 6. Run the engine on the processed image to get line-grouped raw text, word
-   confidences, and overall engine confidence. `rawText` is exactly the lines
-   joined with newline characters.
+   confidences, and overall engine confidence. PaddleOCR lines are ordered
+   top-to-bottom and its overall confidence is the mean of line scores.
+   `rawText` is exactly the lines joined with newline characters.
 7. Measure `durationMs` and keep the processed image for `save_processed`.
 8. Parse merchant, purchase date, total, and item rows.
 9. Validate fields and calculate warnings.

@@ -40,6 +40,12 @@ Tambah satu baris setiap menjalankan evaluasi.
 | 2026-12-04 | x5-no-resize-no-crop | x5-no-resize-no-crop | tesseract | 12/30 (40.0%) | 6/15 (40.0%) | 5/13 (38.5%) | N/A | 1.843 | grayscale, denoise, deskew (BORDER_REPLICATE), threshold; 23 benar, sama dengan none |
 | 2026-12-04 | confidence-none | none | tesseract | 11/30 (36.7%) | 6/15 (40.0%) | 6/13 (46.2%) | N/A | 1.029 | confidence per field aktif; akurasi identik dengan baseline none, jadi fitur hanya menambah confidence. Brier merchant 0.181, tanggal 0.066, total 0.039 |
 | 2026-12-04 | confidence-x5 | x5-no-resize-no-crop | tesseract | 12/30 (40.0%) | 6/15 (40.0%) | 5/13 (38.5%) | N/A | 1.142 | confidence per field aktif; akurasi identik dengan run x5 sebelumnya. Brier merchant 0.145, tanggal 0.088, total 0.126 |
+| 2026-12-13 | tesseract-x5 | x5-no-resize-no-crop | tesseract | 12/30 (40.0%) | 6/15 (40.0%) | 5/13 (38.5%) | N/A | 1.010 | F4.4; identik dengan confidence-x5, jadi jalur Tesseract tidak berubah oleh F4.4 |
+| 2026-12-13 | paddleocr-x5 | x5-no-resize-no-crop | paddleocr | 0/30 (0.0%) | 7/15 (46.7%) | 6/13 (46.2%) | N/A | 3.174 | total 0 karena parser tidak menemukan nominal di semua struk (terbukti lewat dump_text cord_0001: TOTAL dan nominalnya jadi dua baris terpisah di Paddle); bukan ukuran kemampuan baca Paddle |
+| 2026-12-13 | tesseract-none | none | tesseract | 11/30 (36.7%) | 6/15 (40.0%) | 6/13 (46.2%) | N/A | 1.160 | F4.4; identik dengan confidence-none |
+| 2026-12-13 | paddleocr-none | none | paddleocr | 0/30 (0.0%) | 8/15 (53.3%) | 7/13 (53.8%) | N/A | 3.290 | total 0 dengan sebab yang sama seperti paddleocr-x5 |
+| 2026-12-13 | paddleocr-x5-rows | x5-no-resize-no-crop | paddleocr | 19/30 (63.3%) | 7/15 (46.7%) | 8/13 (61.5%) | N/A | 4.908 | kotak teks digabung jadi baris visual; total naik dari 0 ke 19; median detik 55% di atas run paddleocr-x5 sebelumnya (3.174) tanpa sebab yang terbukti (run pertama setelah container dibuat ulang), jangan dipakai sebagai angka kecepatan |
+| 2026-12-13 | paddleocr-none-rows | none | paddleocr | 22/30 (73.3%) | 8/15 (53.3%) | 8/13 (61.5%) | N/A | 3.523 | kotak teks digabung jadi baris visual; total 22 lawan 11 untuk Tesseract none; none lebih baik daripada x5 untuk Paddle (total 22 lawan 19) |
 | | | | | | | | | | |
 
 ## Templat entri
@@ -138,7 +144,7 @@ Salin blok ini untuk setiap eksperimen baru.
 - Pengamatan dari gambar (2026-12-04, dilihat langsung): p4-crop r002 terlihat utuh dan proporsional; p4-crop r006 tidak terpotong di sisi kiri atau kanan; p5-deskew r001 punya segitiga putih di sudut. Jadi dugaan crop salah memotong atau salah memilih kontur (r002, r006) melemah: bentuk hasilnya benar, dan penurunan merchant di p4 belum terjelaskan oleh pemotongan. Penjelasan lain yang perlu diperiksa lewat dump_text (bandingkan 12 baris teratas p3 dan p4 untuk r006).
 - Dugaan penyebab yang masih hidup: (a) deskew berlebih: baris 'Creamy Garlic Cheese' di p4-crop r001 diukur dengan Paint, selisih y 12 px pada lebar x 249 px (sekitar 2.8 derajat), jadi baris masih miring dan dugaan 'koreksi ganda' tidak terbukti, tapi deskew mengestimasi 4.75 derajat, mungkin berlebih 1 sampai 2 derajat (baris pendek, galat baca 2 px per ujung bisa menggeser sudut 1.8 sampai 3.7 derajat; ulangi pada baris terpanjang di p4 dan p5); (b) sudut putih hasil rotasi (borderValue 255) mengganggu binarisasi Tesseract (sudut putih terkonfirmasi ada; pengaruhnya ke akurasi belum diukur, uji dengan BORDER_REPLICATE). Tes sintetis di test_preprocess_steps.py lulus semua, jadi langkah bekerja di gambar sintetis tapi belum tentu di foto nyata.
 - Keputusan: hasil dicatat apa adanya, termasuk langkah yang gagal. Belum ada preset yang dipilih sebagai default; none tetap yang terbaik. Percobaan lanjutan sebelum memilih: (1) lihat gambar hasil p1, p4, p5 lewat /ocr/preprocess untuk r001, r002, r006, r009; (2) resize dengan lebar saja pada dua ukuran (1200 dan 2000), karena lebar 1600 akan memperbesar foto 736 px sekitar 2.2 kali; (3) deskew dengan BORDER_REPLICATE; (4) preset tanpa deskew dan preset tanpa crop sebagai ablation leave-one-out; (5) grid kecil blockSize dan C untuk threshold. Semua diukur di dev saja.
-- Commit: <hash, isi setelah commit>
+- Commit: lihat entri berikutnya (perbaikan dan run ulang masuk PR yang sama)
 
 ### 2026-12-04: ablation lanjutan (leave-one-out dan ukuran resize)
 
@@ -236,6 +242,43 @@ Salin blok ini untuk setiap eksperimen baru.
 - Cek manual (r002 dan r006 dari split dev, lewat `POST /receipts` lalu `GET /receipts/:id` pada stack Docker): r002 menghasilkan `DATE_IN_FUTURE` (tanggal terbaca 2028-01-08, error), `TOTAL_ITEMS_MISMATCH` (jumlah item 1128125 vs total 1495000, error), dan `LOW_CONFIDENCE_FIELD` untuk `merchantName` ('KAKKON JAPANESE', salah baca) dan `totalAmount`. r006 menghasilkan `TOTAL_NON_POSITIVE` ('Total is missing', error, karena OCR tidak membaca total) dan `LOW_CONFIDENCE_FIELD` untuk `merchantName` ('GACOAN', fallback); tidak ada warning tanggal karena tanggal null tidak diperiksa, dan tidak ada `TOTAL_ITEMS_MISMATCH` karena item kosong dan total null melewati aturan itu. Semua sesuai rancangan. r019 tidak diuji; batas toleransi 100 hanya diuji lewat tes unit.
 - Yang kuamati dari cek manual: (1) pada r002 selisih item dan total 366875 (jumlah item lebih kecil dari total). Dari angka ini tidak bisa dibedakan apakah item hilang atau total salah baca, jadi `TOTAL_ITEMS_MISMATCH` pada struk dengan item terbaca sebagian bisa menyala walau yang salah adalah item; user perlu melihat daftar item dan total di layar review (F3.2). (2) Total `null` (r006) memang tertangkap karena dianggap wajib; tanpa keputusan itu r006 lolos semua aturan kecuali confidence merchant. (3) Tanggal `null` tidak diperiksa, jadi struk tanpa tanggal tidak mendapat warning apa pun; pertimbangkan apakah ini perlu aturan di sprint berikutnya (data dev: 8 dari 15 tanggal kosong). (4) Upload API memakai field multipart `file`, dan port host API di mesin ini 3001 (`API_HOST_PORT`).
 - Commit: <hash, isi setelah commit>
+
+### 2026-12-13: PaddleOCR melawan Tesseract (F4.4), sebelum kotak teks digabung jadi baris
+
+- Yang diubah: PaddleOcrEngine (lazy load, profile `paddle`, service `ocr-paddle`). `eval.ps1` dan `dump_text.ps1` memilih service sesuai engine. Image Paddle butuh `libgl1`, `libglib2.0-0`, dan `libgomp1`; tanpa itu `import cv2` gagal dengan `libGL.so.1` (paddleocr 2.9.1 menarik opencv-python non-headless).
+- Hipotesis: PaddleOCR (deteksi PP-OCRv3, rekognisi PP-OCRv4, bahasa en) membaca foto struk lebih baik daripada Tesseract ind+eng.
+- Perintah atau konfigurasi: `eval.ps1 -Label <engine>-<preset> -Engine <engine> -Preset <x5-no-resize-no-crop atau none> -Split dev`. Split test tidak disentuh.
+- Hasil (benar per kolom, split dev):
+
+| Engine | Preset | Total | Tanggal | Merchant | Detik (median) |
+| --- | --- | --- | --- | --- | ---: |
+| tesseract | x5 | 12/30 | 6/15 | 5/13 | 1.010 |
+| paddleocr | x5 | 0/30 | 7/15 | 6/13 | 3.174 |
+| tesseract | none | 11/30 | 6/15 | 6/13 | 1.160 |
+| paddleocr | none | 0/30 | 8/15 | 7/13 | 3.290 |
+
+- Yang kuamati: (1) Dua run Tesseract identik dengan run sebelumnya, jadi perubahan F4.4 tidak mengubah jalur Tesseract. (2) Total Paddle 0/30 di kedua preset: kolom `predicted` di errors.csv kosong untuk semua struk dan confidence total 0.00 di 30 struk. Parser tidak menemukan nominal sama sekali, jadi ini bukan salah baca. Dugaan: Paddle mengembalikan satu baris per kotak teks, sehingga label TOTAL (kiri) dan nominalnya (kanan) menjadi dua baris terpisah, sedangkan `parse_total` mensyaratkan keduanya ada di satu baris. Tesseract dengan psm 6 sudah mengelompokkan per baris. Dugaan ini terbukti lewat `eval.dump_text cord_0001.png --preset none` (total diharapkan 85000): Paddle mengeluarkan '85,000' dan 'TOTAL' sebagai dua baris terpisah, dan nominal muncul sebelum labelnya karena y-min kotak nominal sedikit lebih kecil; Tesseract mengeluarkan satu baris 'TOTAL 85, 000'. Jadi angka 0% mengukur cara baris dibentuk, bukan kemampuan baca Paddle. Brier total 0.000 di Paddle adalah artefak (semua prediksi kosong), bukan kalibrasi yang bagus. (3) Tanggal dan merchant Paddle lebih tinggi 1 sampai 2 struk (none: 8 lawan 6 dari 15, 7 lawan 6 dari 13; x5: 7 lawan 6, 6 lawan 5). Itu di bawah batas 3 sampai 4 struk, jadi belum terbukti. (4) Paddle sekitar 3 kali lebih lambat (median 3.2 sampai 3.3 detik lawan 1.0 sampai 1.2). Pada satu struk langkah rekognisi memakan 43 detik (x5) dan 31 detik (none), jadi ada ekor lambat yang tidak terlihat di median. (5) Preprocessing x5 tidak membantu Paddle: none sama atau lebih baik 1 struk, di rentang noise. (6) Model Paddle diunduh saat pertama dipakai ke dalam container (bukan ke image), dan unduhan pertama sempat gagal 2 kali karena DNS sebelum berhasil.
+- Keputusan: angka total Paddle tidak dipakai sebagai kesimpulan perbandingan. Langkah berikutnya: gabungkan kotak yang sebaris di PaddleOcrEngine (toleransi berdasarkan tinggi kotak, bukan y persis), jalankan ulang dua run Paddle, dan catat sebagai baris baru (baris di atas tetap).
+- Commit: <hash, isi setelah commit>
+
+### 2026-12-13: PaddleOCR setelah kotak teks digabung jadi baris (F4.4)
+
+- Yang diubah: `PaddleOcrEngine._parse_lines` menggabungkan kotak yang sebaris. Kotak diurutkan menurut titik tengah vertikal; kotak baru memulai baris baru bila titik tengahnya lebih dari setengah median tinggi kotak di bawah kotak pertama baris itu. Dalam satu baris kata diurutkan dari kiri ke kanan dan setiap kata tetap membawa confidence kotaknya; confidence total adalah rata-rata semua kata. Tiga tes baru (penggabungan label dan nominal, jitter vertikal, baris berbeda tetap terpisah): pytest 166 lolos, 1 dilewati.
+- Hipotesis: setelah baris dibentuk seperti Tesseract, parser menemukan TOTAL dan nominalnya, sehingga total Paddle tidak lagi 0.
+- Perintah atau konfigurasi: sama seperti entri sebelumnya, label `paddleocr-x5-rows` dan `paddleocr-none-rows`. Aturan penggabungan ditulis satu kali, tidak disetel berulang di dev. Split test tidak disentuh. Perbaikan ini muncul setelah aku melihat angka dev, jadi angka dev bukan lagi bukti yang sepenuhnya independen.
+- Hasil (split dev, Failures 0 di keempat run):
+
+| Engine | Preset | Total | Tanggal | Merchant | Detik (median) |
+| --- | --- | --- | --- | --- | ---: |
+| tesseract | x5 | 12/30 (40.0%) | 6/15 | 5/13 | 1.010 |
+| paddleocr | x5 | 19/30 (63.3%) | 7/15 | 8/13 | 4.908 |
+| tesseract | none | 11/30 (36.7%) | 6/15 | 6/13 | 1.160 |
+| paddleocr | none | 22/30 (73.3%) | 8/15 | 8/13 | 3.523 |
+
+- Yang kuamati: (1) Dugaan penyebab terbukti dan perbaikannya bekerja: `cord_0001` sekarang menghasilkan 'TOTAL 85,000' dan item bersama harganya dalam satu baris, dan total Paddle naik dari 0/30 ke 19/30 (x5) dan 22/30 (none). (2) Total adalah satu-satunya selisih yang jelas: Paddle unggul 7 struk (x5) dan 11 struk (none) dari 30, di atas batas 3 sampai 4 struk. Merchant unggul 3 (x5) dan 2 (none) dari 13, di batas atau di bawahnya. Tanggal unggul 1 sampai 2 dari 15, di rentang noise. (3) Tanggal: 7 dari 15 struk berlabel jatuh di bin confidence terendah dengan akurasi 0% di keempat run Paddle (kemungkinan besar tanpa tanggal terdeteksi, belum dicek di errors.csv); Tesseract punya 8 (none) dan 10 (x5) di bin yang sama. Sebabnya belum diselidiki dan mungkin di parser atau data, bukan di engine. (4) Preprocessing x5 merugikan Paddle: total 19 lawan 22 (selisih 3, di batas), tanggal 7 lawan 8; dugaannya binarisasi tidak berguna untuk model jaringan saraf. Preset yang kupilih sebagai kandidat F5.3 (x5) ditetapkan untuk Tesseract; kalau Paddle kelak dipakai, presetnya perlu keputusan sendiri. (5) Paddle sekitar 3 kali lebih lambat dari Tesseract pada run none (3.5 lawan 1.2 detik). Angka 4.908 di run x5 tidak dipakai: 55% di atas run x5 sebelum penggabungan baris tanpa sebab yang terbukti. Satu struk dengan 61 kotak memakan 36 detik di tahap rekognisi (run none). (6) Brier total Paddle (0.132 dan 0.067) tidak sebanding dengan Tesseract (0.126 dan 0.039): Paddle memberi confidence per baris yang dipakai ulang untuk semua kata, Tesseract per kata. Tidak dipakai untuk perbandingan.
+- Batasan: n kecil (30, 15, 13); belum diuji pada split test; baris yang miring bisa terbelah bila kemiringan melebihi setengah tinggi kotak; tes baru belum menutup arah kebalikan (kotak nominal dengan y-min lebih kecil daripada labelnya), kasus itu hanya terbukti lewat dump_text `cord_0001`.
+- Keputusan: Paddle masuk sebagai engine opsional (default tetap Tesseract). Perbandingan memakai angka dev di atas dengan batasannya. Jangan menjadikan Paddle default sebelum ada evaluasi di split test dan keputusan soal kecepatan.
+- Commit: <isi setelah commit>
 
 ## Kegagalan berulang
 

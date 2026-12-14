@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true, Position = 0)]
     [string]$Filename,
     [string]$Preset = "none",
-    [ValidateSet("tesseract")][string]$Engine = "tesseract",
+    [ValidateSet("tesseract", "paddleocr")][string]$Engine = "tesseract",
     [switch]$Json
 )
 
@@ -11,7 +11,7 @@ $dockerExitCode = 0
 Push-Location $repositoryRoot
 try {
     $arguments = @(
-        "compose", "exec", "-T", "ocr", "python", "-m", "eval.dump_text",
+        "compose", "--profile", "paddle", "exec", "-T", $service, "python", "-m", "eval.dump_text",
         $Filename,
         "--preset", $Preset,
         "--engine", $Engine

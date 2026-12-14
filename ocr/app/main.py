@@ -7,7 +7,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
-from app.engines import available_engines
+from app.engines import (
+    OcrEngineUnavailableError,
+    available_engines,
+    engine_unavailable_message,
+    supported_engines,
+)
 from app.images import UPLOADS_DIR, decode_image, save_processed_image
 from app.models import (
     HealthResponse,
@@ -67,10 +72,15 @@ async def extract(
     save_processed: bool = Form(False),
     image_path: str | None = Form(None),
 ) -> OcrExtractResponse:
-    if engine not in available_engines():
+    if engine not in supported_engines():
         raise HTTPException(
             status_code=422,
             detail=f"Unknown OCR engine: {engine}",
+        )
+    if engine not in available_engines():
+        raise HTTPException(
+            status_code=503,
+            detail=engine_unavailable_message(engine),
         )
 
     try:
@@ -86,7 +96,10 @@ async def extract(
 
     contents = await image.read()
     decoded = decode_image(contents)
-    result = run_pipeline(decoded, engine, preprocess_config)
+    try:
+        result = run_pipeline(decoded, engine, preprocess_config)
+    except OcrEngineUnavailableError as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
     if save_processed:
         if result.processed_image is None:
             raise RuntimeError("OCR pipeline did not return a processed image")
