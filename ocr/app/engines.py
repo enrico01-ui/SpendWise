@@ -118,9 +118,14 @@ class PaddleOcrEngine:
         detected_lines = self._parse_lines(result)
         detected_lines.sort(key=lambda line: (line[0], line[1]))
         lines = tuple(line[2] for line in detected_lines)
+        word_confidences = [
+            word.confidence
+            for line in lines
+            for word in line.words
+        ]
         confidence = (
-            sum(line.words[0].confidence for line in lines) / len(lines)
-            if lines
+            sum(word_confidences) / len(word_confidences)
+            if word_confidences
             else 0.0
         )
         return OcrResult(
@@ -167,7 +172,7 @@ class PaddleOcrEngine:
         if not isinstance(page, list):
             raise RuntimeError("PaddleOCR returned an invalid page")
 
-        detected_lines: list[tuple[float, float, OcrLine]] = []
+        detected_boxes: list[tuple[float, float, float, OcrLine]] = []
         for detection in page:
             if not isinstance(detection, (tuple, list)) or len(detection) != 2:
                 raise RuntimeError("PaddleOCR returned an invalid text line")
@@ -192,13 +197,45 @@ class PaddleOcrEngine:
                 for word in text.split()
             )
             line = OcrLine(text=text, words=words)
-            detected_lines.append(
+            top = float(points[:, 1].min())
+            bottom = float(points[:, 1].max())
+            detected_boxes.append(
                 (
-                    float(points[:, 1].min()),
+                    (top + bottom) / 2,
+                    bottom - top,
                     float(points[:, 0].min()),
                     line,
                 )
             )
+
+        if not detected_boxes:
+            return []
+
+        vertical_tolerance = float(
+            np.median([box[1] for box in detected_boxes])
+        ) / 2
+        rows: list[list[tuple[float, float, float, OcrLine]]] = []
+        for box in sorted(detected_boxes, key=lambda item: (item[0], item[2])):
+            if (
+                not rows
+                or box[0] - rows[-1][0][0] > vertical_tolerance
+            ):
+                rows.append([box])
+            else:
+                rows[-1].append(box)
+
+        detected_lines: list[tuple[float, float, OcrLine]] = []
+        for row in rows:
+            row.sort(key=lambda item: item[2])
+            line = OcrLine(
+                text=" ".join(box[3].text for box in row),
+                words=tuple(
+                    word
+                    for box in row
+                    for word in box[3].words
+                ),
+            )
+            detected_lines.append((row[0][0], row[0][2], line))
         return detected_lines
 
 

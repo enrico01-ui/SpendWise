@@ -13,6 +13,11 @@ COPY requirements-paddle.txt .
 RUN if [ "$INSTALL_PADDLE" = "true" ]; then \
     pip install --no-cache-dir -r requirements-paddle.txt; \
     fi
+RUN if [ "$INSTALL_PADDLE" = "true" ]; then \
+    apt-get update \
+    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 libgomp1 \
+    && rm -rf /var/lib/apt/lists/*; \
+    fi
 COPY app ./app
 COPY eval ./eval
 COPY configs ./configs
