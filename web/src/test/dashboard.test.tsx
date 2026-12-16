@@ -184,7 +184,11 @@ describe("dashboard", () => {
     );
 
     await screen.findByText("No receipts yet.");
-    await user.click(screen.getByRole("button", { name: "Export CSV" }));
+    await user.click(
+      screen.getByRole("button", {
+        name: "Export CSV (2026-02-01 to 2026-02-28)",
+      }),
+    );
 
     await waitFor(() => {
       expect(api.apiRequestBlob).toHaveBeenCalledWith(

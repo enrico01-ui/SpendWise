@@ -21,6 +21,11 @@ const baseUrl =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "/api/v1";
 const pendingStatuses: ReceiptStatus[] = ["UPLOADED", "PROCESSING"];
 
+// Local calendar date (not UTC), so the default export range does not shift
+// by a day for users in Indonesia between 00:00 and 07:00.
+const localDate = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
 export const getReceiptRefetchInterval = (items: Receipt[] | undefined) =>
   items?.some((item) => pendingStatuses.includes(item.status)) ? 3000 : false;
 
@@ -41,7 +46,7 @@ export function ReceiptsPage() {
     if (value) filters.set(key, value);
   }
   const filterKey = filters.toString();
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDate(new Date());
   const currentMonthStart = `${today.slice(0, 7)}-01`;
   const exportFrom = searchParams.get("from") ?? currentMonthStart;
   const exportTo = searchParams.get("to") ?? today;
@@ -199,7 +204,9 @@ export function ReceiptsPage() {
             disabled={exportMutation.isPending}
             onClick={() => exportMutation.mutate()}
           >
-            {exportMutation.isPending ? "Preparing CSV..." : "Export CSV"}
+            {exportMutation.isPending
+              ? "Preparing CSV..."
+              : `Export CSV (${exportFrom} to ${exportTo})`}
           </Button>
         </div>
         {exportMutation.isError && (
