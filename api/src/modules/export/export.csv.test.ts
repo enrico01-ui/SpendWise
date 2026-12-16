@@ -20,6 +20,18 @@ describe("CSV formatting", () => {
     },
   );
 
+  it.each(["\tcmd", "\rcmd"])(
+    "prefixes cells starting with a tab or carriage return (%j)",
+    (value) => {
+      expect(escapeCsvCell(value).replace(/^"|"$/g, "")).toBe(`'${value}`);
+    },
+  );
+
+  it("does not prefix numbers, including negative ones", () => {
+    expect(escapeCsvCell(-5000)).toBe("-5000");
+    expect(escapeCsvCell(1250)).toBe("1250");
+  });
+
   it("quotes a formula-prefixed cell after adding its safe apostrophe", () => {
     expect(escapeCsvCell("=SUM(1,2)")).toBe("\"'=SUM(1,2)\"");
   });

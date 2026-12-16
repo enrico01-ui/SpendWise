@@ -74,6 +74,25 @@ describe("receipt CSV export service", () => {
     expect(userTwoCsv).toBe(csvHeader);
   });
 
+  it("exports a confirmed receipt without items as one row with empty item columns", async () => {
+    prisma.receipt.findMany.mockResolvedValue([
+      {
+        id: "receipt-no-items",
+        purchaseDate: new Date("2026-02-05T00:00:00.000Z"),
+        merchantName: "Kopi Kita",
+        totalAmount: 32000,
+        category: { name: "Food" },
+        items: [],
+      },
+    ]);
+
+    const csv = await collectCsv("user-1");
+
+    expect(csv).toBe(
+      `${csvHeader}receipt-no-items,2026-02-05,Kopi Kita,Food,,,,,32000\r\n`,
+    );
+  });
+
   it("continues from the last receipt when a page is full", async () => {
     const makeReceipt = (id: string) => ({
       id,

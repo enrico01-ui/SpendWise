@@ -58,16 +58,17 @@ export async function* streamReceiptsCsv(
   yield `\uFEFF${formatCsvRow(csvHeaders)}`;
   while (receipts.length > 0) {
     for (const receipt of receipts) {
-      for (const item of receipt.items) {
+      const rows = receipt.items.length > 0 ? receipt.items : [null];
+      for (const item of rows) {
         yield formatCsvRow([
           receipt.id,
           receipt.purchaseDate?.toISOString().slice(0, 10) ?? null,
           receipt.merchantName,
-          item.category?.name ?? receipt.category?.name ?? null,
-          item.name,
-          item.qty,
-          item.unitPrice,
-          item.lineTotal,
+          item?.category?.name ?? receipt.category?.name ?? null,
+          item?.name ?? null,
+          item?.qty ?? null,
+          item?.unitPrice ?? null,
+          item?.lineTotal ?? null,
           receipt.totalAmount,
         ]);
       }
