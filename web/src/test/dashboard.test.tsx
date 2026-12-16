@@ -71,6 +71,12 @@ describe("dashboard", () => {
     expect(
       await screen.findByText("No confirmed receipts for this month."),
     ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Budgets" }))
+      .toBeInTheDocument();
+    expect(api.apiRequest).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/budgets\?month=\d{4}-\d{2}$/),
+    );
+    expect(api.apiRequest).toHaveBeenCalledWith("/categories");
     await user.click(await screen.findByRole("link", { name: "Upload a receipt" }));
     expect(await screen.findByText("Receipt upload page")).toBeInTheDocument();
   });

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -10,14 +10,17 @@ import {
 import { Link, useNavigate } from "react-router-dom";
 import { Button, Card } from "../components/ui";
 import { CategoryChart, TrendChart } from "../components/AnalyticsCharts";
+import { BudgetsSection } from "../components/BudgetsSection";
 import { apiRequest } from "../lib/api";
 import { formatRupiah } from "../lib/format";
+import type { Category } from "../types/receipt";
 import type {
   AnalyticsSummary,
   AnalyticsTrend,
   CategorySpending,
   TopMerchant,
 } from "../types/analytics";
+import type { BudgetInput, BudgetSummary, SavedBudget } from "../types/budgets";
 
 const currentUtcMonth = () => new Date().toISOString().slice(0, 7);
 
@@ -319,6 +322,7 @@ export function DashboardPage() {
   const range = getMonthRange(month);
   const params = new URLSearchParams(range).toString();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
 
   const summaryQuery = useQuery({
     queryKey: ["analytics", "summary", month],
@@ -339,6 +343,24 @@ export function DashboardPage() {
   const merchantsQuery = useQuery({
     queryKey: ["analytics", "top-merchants", month],
     queryFn: () => apiRequest<TopMerchant[]>(`/analytics/top-merchants?${params}`),
+  });
+  const budgetsQuery = useQuery({
+    queryKey: ["budgets", month],
+    queryFn: () => apiRequest<BudgetSummary[]>(`/budgets?month=${month}`),
+  });
+  const budgetCategoriesQuery = useQuery({
+    queryKey: ["categories"],
+    queryFn: () => apiRequest<Category[]>("/categories"),
+  });
+  const budgetMutation = useMutation({
+    mutationFn: (budgets: BudgetInput[]) =>
+      apiRequest<SavedBudget[]>("/budgets", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ budgets }),
+      }),
+    onSuccess: async () =>
+      queryClient.invalidateQueries({ queryKey: ["budgets", month] }),
   });
 
   const queries = [
@@ -388,6 +410,27 @@ export function DashboardPage() {
         onMonthChange={setMonth}
       />
       {content}
+      <BudgetsSection
+        month={month}
+        budgets={budgetsQuery.data ?? []}
+        categories={budgetCategoriesQuery.data ?? []}
+        isLoading={budgetsQuery.isPending || budgetCategoriesQuery.isPending}
+        isSaving={budgetMutation.isPending}
+        error={
+          budgetsQuery.isError || budgetCategoriesQuery.isError
+            ? "Could not load budgets. Please try again."
+            : undefined
+        }
+        onSave={async (budgets) => {
+          await budgetMutation.mutateAsync(budgets);
+        }}
+        onRetry={() => {
+          void Promise.all([
+            budgetsQuery.refetch(),
+            budgetCategoriesQuery.refetch(),
+          ]);
+        }}
+      />
     </div>
   );
 }
