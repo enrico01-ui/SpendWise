@@ -27,6 +27,7 @@ const envSchema = z
     WORKER_RETRY_BASE_MS: z.coerce.number().int().positive().default(5000),
     WORKER_RETRY_FACTOR: z.coerce.number().positive().default(4),
     OCR_URL: z.string().url().default("http://ocr:8000"),
+    CATEGORY_STRATEGY: z.enum(["rules", "model", "hybrid"]).default("rules"),
     OCR_DEFAULT_ENGINE: z.string().min(1).default("tesseract"),
     OCR_PREPROCESS_CONFIG: z
       .string()

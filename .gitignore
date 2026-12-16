@@ -4,6 +4,7 @@ dist/
 uploads/
 /data/
 /eval-results/
+/ocr/models/
 __pycache__/
 .pytest_cache/
 .venv/

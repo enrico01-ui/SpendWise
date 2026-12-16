@@ -3,8 +3,10 @@ import { env } from "../../config/env.js";
 import { prisma } from "../../database/prisma.js";
 import { validateReceipt } from "../validation/validation.service.js";
 import { findDuplicate } from "../duplicates/duplicates.service.js";
-import { categorize, categorizeItem } from "../categories/categorizer.js";
-import type { CategorizerCategory } from "../categories/categorizer.js";
+import {
+  categorizeReceipt,
+  type CategoryRecord,
+} from "../categories/category-classification.js";
 import type { OcrClient, OcrExtractResult } from "./ocr-client.js";
 
 type ClaimedReceipt = {
@@ -65,6 +67,7 @@ export class OcrWorkerService {
     private readonly client: OcrClient,
     private readonly options = {
       engine: env.OCR_DEFAULT_ENGINE,
+      categoryStrategy: env.CATEGORY_STRATEGY,
       maxAttempts: env.WORKER_MAX_ATTEMPTS,
       retryBaseMs: env.WORKER_RETRY_BASE_MS,
       retryFactor: env.WORKER_RETRY_FACTOR,
@@ -123,23 +126,24 @@ export class OcrWorkerService {
       this.client.phash(receipt.imagePath),
     ]);
     const fields = extracted.fields;
-    const categories: CategorizerCategory[] =
+    const categories: CategoryRecord[] =
       receipt.categoryId === null
         ? await this.database.category.findMany({
             where: {
               OR: [{ userId: null }, { userId: receipt.userId }],
             },
-            select: { id: true, name: true, keywords: true },
+            select: { id: true, name: true, keywords: true, userId: true },
           })
         : [];
     const categorization =
       receipt.categoryId === null
-        ? categorize(
+        ? await categorizeReceipt(
             typeof fields.merchant.value === "string"
               ? fields.merchant.value
               : receipt.merchantName,
             fields.items,
             categories,
+            this.options.categoryStrategy,
           )
         : null;
     const updateData: Prisma.ReceiptUncheckedUpdateInput = {
@@ -206,9 +210,9 @@ export class OcrWorkerService {
           canApplyItemCategories = categoryUpdate.count > 0;
         }
         await transaction.receiptItem.createMany({
-          data: fields.items.map((item) => {
+          data: fields.items.map((item, index) => {
             const itemMatch = canApplyItemCategories
-              ? categorizeItem(item.name, categories)
+              ? categorization?.itemMatches[index]
               : null;
             return {
               receiptId: receipt.id,
