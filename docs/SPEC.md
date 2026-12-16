@@ -42,6 +42,7 @@ src/
     categories/
     analytics/
     budgets/
+    export/
     validation/
     ocr-worker/
     health/
@@ -309,6 +310,20 @@ and dates/months are interpreted in UTC.
 
 Invalid analytics query parameters and reversed date ranges return HTTP `422`
 in the standard error format.
+
+### Receipt CSV export
+
+`GET /export/receipts.csv?from=YYYY-MM-DD&to=YYYY-MM-DD` requires
+authentication and a valid inclusive UTC date range. It streams the current
+user's `CONFIRMED` receipts as one row per item, with columns for receipt ID,
+date, merchant, item category (falling back to the receipt category), item,
+quantity, unit price, line total, and receipt total. Receipts without items
+produce no data rows. The CSV uses CRLF row endings, RFC-style quoting, and a
+UTF-8 BOM. Cells beginning with `=`, `+`, `-`, or `@` are prefixed with an
+apostrophe to prevent spreadsheet formula execution.
+
+The receipts list's Export CSV button uses the active date range, or defaults
+to the current UTC month-to-date when no range is selected.
 
 ### Budgets
 

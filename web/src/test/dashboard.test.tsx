@@ -14,10 +14,18 @@ import { DashboardPage } from "../pages/DashboardPage";
 import { formatRupiah } from "../lib/format";
 import { ReceiptsPage } from "../pages/ReceiptsPage";
 
-const api = vi.hoisted(() => ({ apiRequest: vi.fn() }));
+const api = vi.hoisted(() => ({
+  apiRequest: vi.fn(),
+  apiRequestBlob: vi.fn(),
+  getAccessToken: vi.fn(() => null),
+}));
 vi.mock("../lib/api", () => api);
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function CurrentRoute() {
   const location = useLocation();
@@ -140,6 +148,51 @@ describe("dashboard", () => {
         "categoryId=7&from=2026-02-01&to=2026-02-28&page=1&pageSize=20",
       ),
     );
+  });
+
+  it("exports a CSV using the selected date range", async () => {
+    const user = userEvent.setup();
+    api.apiRequest.mockResolvedValue({
+      items: [],
+      page: 1,
+      pageSize: 20,
+      total: 0,
+    });
+    api.apiRequestBlob.mockResolvedValue(
+      new Blob(["\uFEFFReceipt ID\r\n"], { type: "text/csv" }),
+    );
+    const createObjectURL = vi.fn(() => "blob:receipts-export");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter
+          initialEntries={[
+            "/receipts?from=2026-02-01&to=2026-02-28",
+          ]}
+        >
+          <Routes>
+            <Route path="/receipts" element={<ReceiptsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await screen.findByText("No receipts yet.");
+    await user.click(screen.getByRole("button", { name: "Export CSV" }));
+
+    await waitFor(() => {
+      expect(api.apiRequestBlob).toHaveBeenCalledWith(
+        "/export/receipts.csv?from=2026-02-01&to=2026-02-28",
+      );
+    });
+    expect(createObjectURL).toHaveBeenCalled();
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
   });
 
   it("navigates from a category bar to category and month-filtered receipts", async () => {

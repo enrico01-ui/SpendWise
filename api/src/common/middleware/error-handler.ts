@@ -12,7 +12,10 @@ export const errorHandler: ErrorRequestHandler = (
   response,
   next,
 ) => {
-  void next;
+  if (response.headersSent) {
+    next(error);
+    return;
+  }
   const requestId = response.locals.requestId;
 
   if (error instanceof AppError) {

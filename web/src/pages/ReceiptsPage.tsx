@@ -6,7 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { apiRequest, getAccessToken } from "../lib/api";
+import { apiRequest, apiRequestBlob, getAccessToken } from "../lib/api";
 import type { Receipt, ReceiptStatus } from "../types/receipt";
 import { Button, Card, ErrorState, LoadingState } from "../components/ui";
 
@@ -41,6 +41,14 @@ export function ReceiptsPage() {
     if (value) filters.set(key, value);
   }
   const filterKey = filters.toString();
+  const today = new Date().toISOString().slice(0, 10);
+  const currentMonthStart = `${today.slice(0, 7)}-01`;
+  const exportFrom = searchParams.get("from") ?? currentMonthStart;
+  const exportTo = searchParams.get("to") ?? today;
+  const exportParams = new URLSearchParams({
+    from: exportFrom,
+    to: exportTo,
+  }).toString();
   const query = useQuery({
     queryKey: ["receipts", page, filterKey],
     placeholderData: keepPreviousData,
@@ -82,6 +90,20 @@ export function ReceiptsPage() {
       setProgress(0);
       await queryClient.invalidateQueries({ queryKey: ["receipts"] });
       navigate(`/receipts/${id}`);
+    },
+  });
+  const exportMutation = useMutation({
+    mutationFn: () =>
+      apiRequestBlob(`/export/receipts.csv?${exportParams}`),
+    onSuccess: (blob) => {
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = `receipts-${exportFrom}-to-${exportTo}.csv`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
     },
   });
 
@@ -171,7 +193,26 @@ export function ReceiptsPage() {
       </Card>
 
       <div>
-        <h1 className="mb-3 text-xl font-semibold">Receipts</h1>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold">Receipts</h1>
+          <Button
+            disabled={exportMutation.isPending}
+            onClick={() => exportMutation.mutate()}
+          >
+            {exportMutation.isPending ? "Preparing CSV..." : "Export CSV"}
+          </Button>
+        </div>
+        {exportMutation.isError && (
+          <div className="mb-3">
+            <ErrorState
+              message={
+                exportMutation.error instanceof Error
+                  ? exportMutation.error.message
+                  : "Could not export receipts."
+              }
+            />
+          </div>
+        )}
         {query.isPending && <LoadingState />}
         {query.isError && (
           <ErrorState
