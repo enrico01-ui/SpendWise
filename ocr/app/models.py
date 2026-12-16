@@ -36,6 +36,15 @@ class PHashResponse(BaseModel):
     phash: str
 
 
+class CategoryPredictionRequest(BaseModel):
+    text: str = Field(min_length=1)
+
+
+class CategoryPredictionResponse(BaseModel):
+    category: str
+    score: float
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok"]
     engines: list[str]

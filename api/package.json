@@ -7,6 +7,7 @@
     "dev": "tsx watch src/server.ts",
     "start": "node dist/src/server.js",
     "seed": "tsx prisma/seed.ts",
+    "export:category-keywords": "tsx scripts/export-category-keywords.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings=0",

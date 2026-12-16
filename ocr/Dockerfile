@@ -21,6 +21,7 @@ RUN if [ "$INSTALL_PADDLE" = "true" ]; then \
 COPY app ./app
 COPY eval ./eval
 COPY configs ./configs
+COPY ml ./ml
 
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

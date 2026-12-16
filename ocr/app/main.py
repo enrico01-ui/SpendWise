@@ -15,12 +15,15 @@ from app.engines import (
 )
 from app.images import UPLOADS_DIR, decode_image, save_processed_image
 from app.models import (
+    CategoryPredictionRequest,
+    CategoryPredictionResponse,
     HealthResponse,
     OcrExtractResponse,
     OcrField,
     OcrFields,
     PHashResponse,
 )
+from app.category_model import predict_category
 from app.pipeline import run_pipeline
 from app.preprocess import PreprocessConfig, apply_pipeline
 
@@ -186,6 +189,16 @@ async def perceptual_hash(image: UploadFile = File(...)) -> PHashResponse:
         if value > median
     )
     return PHashResponse(phash=f"{hash_value:016x}")
+
+
+@app.post(
+    "/category/predict",
+    response_model=CategoryPredictionResponse,
+)
+def category_predict(
+    request: CategoryPredictionRequest,
+) -> CategoryPredictionResponse:
+    return predict_category(request.text)
 
 
 @app.get("/health", response_model=HealthResponse)

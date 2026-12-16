@@ -278,7 +278,27 @@ Salin blok ini untuk setiap eksperimen baru.
 - Yang kuamati: (1) Dugaan penyebab terbukti dan perbaikannya bekerja: `cord_0001` sekarang menghasilkan 'TOTAL 85,000' dan item bersama harganya dalam satu baris, dan total Paddle naik dari 0/30 ke 19/30 (x5) dan 22/30 (none). (2) Total adalah satu-satunya selisih yang jelas: Paddle unggul 7 struk (x5) dan 11 struk (none) dari 30, di atas batas 3 sampai 4 struk. Merchant unggul 3 (x5) dan 2 (none) dari 13, di batas atau di bawahnya. Tanggal unggul 1 sampai 2 dari 15, di rentang noise. (3) Tanggal: 7 dari 15 struk berlabel jatuh di bin confidence terendah dengan akurasi 0% di keempat run Paddle (kemungkinan besar tanpa tanggal terdeteksi, belum dicek di errors.csv); Tesseract punya 8 (none) dan 10 (x5) di bin yang sama. Sebabnya belum diselidiki dan mungkin di parser atau data, bukan di engine. (4) Preprocessing x5 merugikan Paddle: total 19 lawan 22 (selisih 3, di batas), tanggal 7 lawan 8; dugaannya binarisasi tidak berguna untuk model jaringan saraf. Preset yang kupilih sebagai kandidat F5.3 (x5) ditetapkan untuk Tesseract; kalau Paddle kelak dipakai, presetnya perlu keputusan sendiri. (5) Paddle sekitar 3 kali lebih lambat dari Tesseract pada run none (3.5 lawan 1.2 detik). Angka 4.908 di run x5 tidak dipakai: 55% di atas run x5 sebelum penggabungan baris tanpa sebab yang terbukti. Satu struk dengan 61 kotak memakan 36 detik di tahap rekognisi (run none). (6) Brier total Paddle (0.132 dan 0.067) tidak sebanding dengan Tesseract (0.126 dan 0.039): Paddle memberi confidence per baris yang dipakai ulang untuk semua kata, Tesseract per kata. Tidak dipakai untuk perbandingan.
 - Batasan: n kecil (30, 15, 13); belum diuji pada split test; baris yang miring bisa terbelah bila kemiringan melebihi setengah tinggi kotak; tes baru belum menutup arah kebalikan (kotak nominal dengan y-min lebih kecil daripada labelnya), kasus itu hanya terbukti lewat dump_text `cord_0001`.
 - Keputusan: Paddle masuk sebagai engine opsional (default tetap Tesseract). Perbandingan memakai angka dev di atas dengan batasannya. Jangan menjadikan Paddle default sebelum ada evaluasi di split test dan keputusan soal kecepatan.
-- Commit: <isi setelah commit>
+- Commit: cc31db0 (F4.4 di-merge ke main)
+
+### 2026-12-15: klasifikasi kategori (F4.5): aturan, model, dan hybrid
+
+- Yang diubah: `ocr/ml/train_category.py` (TF-IDF karakter 2 sampai 4 + LogisticRegression dengan `class_weight="balanced"`), endpoint `POST /category/predict`, ekspor kata kunci ke `ocr/ml/keywords.json`, dan `CATEGORY_STRATEGY=rules|model|hybrid` di api (default `rules`). Strategi `hybrid` (aturan dulu, model hanya bila aturan tidak menemukan kata kunci) ditambahkan setelah melihat hasil pertama, jadi sifatnya post hoc.
+- Data: `data/category_labels.csv`, 392 baris: 278 nama item CORD, 21 nama merchant, 93 baris sintetis. Label dan baris sintetis dibuat oleh Claude dari arti teks (bukan dari keluaran `categorize()`), 22 baris yang tidak jelas dihapus. Label ini bukan buatanku; kalau nanti kutinjau, tanggal dan hasil tinjauan dicatat di entri berikutnya.
+- Hipotesis: model teks karakter mengenali kategori lebih baik daripada daftar kata kunci, terutama untuk nama item berbahasa Inggris atau singkatan.
+- Perintah atau konfigurasi: `docker compose exec ocr python ml/train_category.py`; seed 42; split 20% stratified (79 baris uji); cross-validation 5 lipat x 10 ulangan (50 fold) dengan fold yang sama untuk ketiga prediktor.
+- Hasil (cross-validation 50 fold):
+
+| Prediktor | Macro-F1 | Akurasi |
+| --- | --- | --- |
+| Aturan kata kunci | 0,455 ± 0,072 | 0,253 |
+| TF-IDF + LogisticRegression | 0,377 ± 0,083 | 0,782 |
+| Hybrid (post hoc) | 0,563 ± 0,072 | 0,836 |
+
+  Selisih macro-F1 model dikurangi aturan: -0,078, model menang di 12 dari 50 fold. Hybrid dikurangi aturan: +0,108, menang di 50 dari 50 fold. Pada split uji tunggal (79 baris): selalu menebak makanan 0,734 akurasi dan 0,121 macro-F1; model 0,810 dan 0,522; hybrid 0,835 dan 0,618; aturan pada seluruh 392 baris 0,253 dan 0,480.
+- Yang kuamati: (1) Aturan hanya mengenali sekitar 14,5% baris makanan (recall makanan 0,145): hampir semua baris makanan jatuh ke Lainnya, karena kata kunci berbahasa Indonesia sedangkan banyak nama item CORD berbahasa Inggris atau singkatan. Ini kelemahan aturan itu sendiri, bukan hanya pembanding. (2) Akurasi menyesatkan: menebak makanan untuk semua baris sudah 0,734 pada split uji, jadi akurasi model 0,810 hanya sekitar 8 poin di atasnya. (3) Split uji tunggal terlalu menguntungkan model (macro-F1 0,522 di sana, 0,377 di cross-validation); tiap kategori kecil hanya punya 3 sampai 4 baris uji. (4) Model hampir tidak belajar kategori minoritas, recall rata-rata di cross-validation: Belanja Harian 0,005, Kesehatan 0,135, Lainnya 0,000, Transportasi 0,387, Tagihan 0,467, Hiburan 0,535, Makanan 0,974. Aturan lebih baik di semua kategori non-makanan kecuali Hiburan. (5) Hybrid memperbaiki recall Belanja Harian (0,41), Transportasi (0,81), Tagihan (0,68), Hiburan (0,62), dan Makanan (0,97), tapi Lainnya tetap 0,00. Recall Lainnya 0,90 milik aturan hanya karena Lainnya adalah fallback-nya, dan hybrid menimpa fallback itu. Lainnya terlalu heterogen (pajak, pakaian, lilin) untuk dipelajari dari 20 baris. (6) Baris sintetis menguntungkan aturan: akurasi aturan 0,538 pada baris sintetis lawan 0,164 pada baris nyata (seluruh data). (7) Hampir semua baris nyata adalah makanan, jadi akurasi baris nyata model (0,95) pada dasarnya sama dengan menebak makanan.
+- Batasan: label dibuat oleh Claude; hanya 3 sampai 4 baris uji per kategori kecil; kembaran hampir sama ('Thai Tea', 'THAI TEA', 'Thai Iced T.') belum dibersihkan, hanya duplikat persis yang dibuang; hybrid dipilih setelah melihat hasil di data yang sama sehingga angkanya optimistis; model yang disimpan dilatih pada 392 baris termasuk baris uji; belum diuji pada struk baru; di api satu panggilan HTTP per item tanpa batas waktu.
+- Keputusan: default tetap `rules`. `hybrid` tersedia sebagai opsi eksperimen dan tidak dijadikan default sebelum dikonfirmasi pada sekitar 50 baris dari struk nyata yang tidak dipakai melatih atau memilih. Daftar kata kunci tidak diubah selama eksperimen; memperluas kata kunci Makanan & Minuman (nama Inggris) adalah pekerjaan terpisah dan harus diukur ulang.
+- Commit: PR feat/category-classifier (F4.5)
 
 ## Kegagalan berulang
 
@@ -332,3 +352,15 @@ Isi sambil jalan, lalu rapikan menjadi tulisanmu sendiri di akhir.
 - Split test struk sendiri sekarang: <daftar 10 struk>.
 - Dampak: belum pernah ada hasil evaluasi test untuk struk sendiri, jadi tidak ada angka yang terkontaminasi. Run test 2026-11-25 hanya memuat baris CORD dan hasilnya kosong.
 - Pelajaran: kasus uji dan aturan parser hanya dibuat dari struk dev. Ini perlu disebut di docs/EVALUATION.md.
+
+
+## 2026-12-14: category check
+Valid rows: 392
+  Makanan & Minuman     289
+  Transportasi           17
+  Belanja Harian         17
+  Kesehatan              17
+  Hiburan                16
+  Tagihan                16
+  Lainnya                20
+Test split at 20%: about 78 rows (one row is about 1.3 points)

@@ -20,6 +20,7 @@ services:
       DATABASE_URL: ${DATABASE_URL}
       API_PORT: 3000
       OCR_URL: http://ocr:8000
+      CATEGORY_STRATEGY: ${CATEGORY_STRATEGY:-rules}
       WORKER_ENABLED: "true"
       JWT_SECRET: ${JWT_SECRET}
       APP_ORIGIN: ${APP_ORIGIN:-http://localhost:5173}
@@ -44,6 +45,7 @@ services:
       - uploads:/app/uploads
       - ./data:/app/data:ro
       - ./eval-results:/app/eval-results
+      - ./ocr/models:/app/models
 
   ocr-paddle:
     profiles: ["paddle"]
@@ -57,6 +59,7 @@ services:
       - uploads:/app/uploads
       - ./data:/app/data:ro
       - ./eval-results:/app/eval-results
+      - ./ocr/models:/app/models
 
   web:
     build:

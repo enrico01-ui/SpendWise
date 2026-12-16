@@ -73,6 +73,7 @@ class FakeDatabase {
     id: number;
     name: string;
     keywords: string[];
+    userId?: string | null;
   }[] = [];
   public readonly category = {
     findMany: vi.fn(() => Promise.resolve(this.categories)),
@@ -199,6 +200,7 @@ const fakeClient = (
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 beforeEach(() => {
@@ -282,6 +284,323 @@ describe("OcrWorkerService", () => {
     ]);
   });
 
+  it("falls back to rule categorization when model prediction is unavailable", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve(new Response(null, { status: 503 }))),
+    );
+    const database = new FakeDatabase();
+    database.categories = [
+      { id: 3, name: "Belanja Harian", keywords: ["item"], userId: null },
+      { id: 7, name: "Lainnya", keywords: [], userId: null },
+    ];
+    const service = new OcrWorkerService(database.database, fakeClient(), {
+      engine: "tesseract",
+      categoryStrategy: "model",
+      maxAttempts: 3,
+      retryBaseMs: 5000,
+      retryFactor: 4,
+    });
+
+    await service.processNext();
+
+    expect(fetch).toHaveBeenCalledWith(
+      "http://ocr:8000/category/predict",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ text: "ITEM" }),
+      }),
+    );
+    expect(database.receipt.categoryId).toBe(3);
+    expect(database.items).toMatchObject([{ categoryId: 3 }]);
+  });
+
+  it("falls back to the rule result when model prediction times out", async () => {
+    const fetchMock = vi.fn((_url: string, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+      return Promise.reject(
+        new DOMException("Request timed out", "TimeoutError"),
+      );
+    });
+    vi.stubGlobal(
+      "fetch",
+      fetchMock,
+    );
+    const database = new FakeDatabase();
+    database.categories = [
+      { id: 3, name: "Belanja Harian", keywords: ["item"], userId: null },
+      { id: 7, name: "Lainnya", keywords: [], userId: null },
+    ];
+    const service = new OcrWorkerService(database.database, fakeClient(), {
+      engine: "tesseract",
+      categoryStrategy: "model",
+      maxAttempts: 3,
+      retryBaseMs: 5000,
+      retryFactor: 4,
+    });
+
+    await service.processNext();
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://ocr:8000/category/predict",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ text: "ITEM" }),
+      }),
+    );
+    expect(database.receipt.categoryId).toBe(3);
+    expect(database.items).toMatchObject([{ categoryId: 3 }]);
+  });
+
+  it("uses mapped model categories and preserves summed line-total aggregation", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: RequestInit) => {
+        expect(url).toBe("http://ocr:8000/category/predict");
+        if (typeof init?.body !== "string") {
+          throw new Error("Expected JSON request body");
+        }
+        const requestBody = JSON.parse(init.body) as { text: string };
+        const category = requestBody.text.startsWith("FOOD")
+          ? "Makanan"
+          : "Transportasi";
+        return Promise.resolve(new Response(
+          JSON.stringify({ category, score: 0.9 }),
+          { status: 200 },
+        ));
+      }),
+    );
+    const database = new FakeDatabase();
+    database.categories = [
+      { id: 1, name: "Makanan", keywords: [], userId: null },
+      { id: 2, name: "Transportasi", keywords: [], userId: null },
+      { id: 7, name: "Lainnya", keywords: [], userId: null },
+    ];
+    const extracted: OcrExtractResult = {
+      ...result,
+      fields: {
+        ...result.fields,
+        items: [
+          { name: "FOOD-1", qty: 1, lineTotal: 3_000, confidence: 1 },
+          { name: "TRANSIT", qty: 1, lineTotal: 9_000, confidence: 1 },
+          { name: "FOOD-2", qty: 1, lineTotal: 8_000, confidence: 1 },
+        ],
+      },
+    };
+    const service = new OcrWorkerService(
+      database.database,
+      fakeClient(vi.fn(() => Promise.resolve(extracted))),
+      {
+        engine: "tesseract",
+        categoryStrategy: "model",
+        maxAttempts: 3,
+        retryBaseMs: 5000,
+        retryFactor: 4,
+      },
+    );
+
+    await service.processNext();
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(database.receipt.categoryId).toBe(1);
+    expect(database.items).toMatchObject([
+      { name: "FOOD-1", categoryId: 1 },
+      { name: "TRANSIT", categoryId: 2 },
+      { name: "FOOD-2", categoryId: 1 },
+    ]);
+  });
+
+  it("uses keyword rules first in hybrid mode without calling the model", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const database = new FakeDatabase();
+    database.categories = [
+      { id: 3, name: "Belanja Harian", keywords: ["item"], userId: null },
+      { id: 7, name: "Lainnya", keywords: [], userId: null },
+    ];
+    const service = new OcrWorkerService(database.database, fakeClient(), {
+      engine: "tesseract",
+      categoryStrategy: "hybrid",
+      maxAttempts: 3,
+      retryBaseMs: 5000,
+      retryFactor: 4,
+    });
+
+    await service.processNext();
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(database.receipt.categoryId).toBe(3);
+    expect(database.items).toMatchObject([{ categoryId: 3 }]);
+  });
+
+  it("uses the model for unclassified text in hybrid mode", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (typeof init?.body !== "string") {
+          throw new Error("Expected JSON request body");
+        }
+        expect(JSON.parse(init.body)).toEqual({ text: "UNKNOWN ITEM" });
+        return Promise.resolve(
+          new Response(JSON.stringify({ category: "Transportasi", score: 0.9 }), {
+            status: 200,
+          }),
+        );
+      }),
+    );
+    const database = new FakeDatabase();
+    database.categories = [
+      { id: 2, name: "Transportasi", keywords: [], userId: null },
+      { id: 7, name: "Lainnya", keywords: [], userId: null },
+    ];
+    const extracted: OcrExtractResult = {
+      ...result,
+      fields: {
+        ...result.fields,
+        merchant: { value: null, confidence: 0 },
+        items: [
+          { name: "UNKNOWN ITEM", qty: 1, lineTotal: 100, confidence: 1 },
+        ],
+      },
+    };
+    const service = new OcrWorkerService(
+      database.database,
+      fakeClient(vi.fn(() => Promise.resolve(extracted))),
+      {
+        engine: "tesseract",
+        categoryStrategy: "hybrid",
+        maxAttempts: 3,
+        retryBaseMs: 5000,
+        retryFactor: 4,
+      },
+    );
+
+    await service.processNext();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(database.receipt.categoryId).toBe(2);
+    expect(database.items).toMatchObject([{ categoryId: 2 }]);
+  });
+
+  it.each([
+    [
+      "HTTP 503",
+      () => Promise.resolve(new Response(null, { status: 503 })),
+    ],
+    [
+      "an unmapped category",
+      () =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({ category: "Unmapped", score: 0.9 }),
+            { status: 200 },
+          ),
+        ),
+    ],
+    ["a failed request", () => Promise.reject(new Error("network error"))],
+  ])("falls back to rules in hybrid mode for %s", async (_case, fetchCall) => {
+    vi.stubGlobal("fetch", vi.fn(fetchCall));
+    const database = new FakeDatabase();
+    database.categories = [
+      { id: 7, name: "Lainnya", keywords: [], userId: null },
+    ];
+    const extracted: OcrExtractResult = {
+      ...result,
+      fields: {
+        ...result.fields,
+        merchant: { value: null, confidence: 0 },
+        items: [
+          { name: "UNMATCHED ITEM", qty: 1, lineTotal: 100, confidence: 1 },
+        ],
+      },
+    };
+    const service = new OcrWorkerService(
+      database.database,
+      fakeClient(vi.fn(() => Promise.resolve(extracted))),
+      {
+        engine: "tesseract",
+        categoryStrategy: "hybrid",
+        maxAttempts: 3,
+        retryBaseMs: 5000,
+        retryFactor: 4,
+      },
+    );
+
+    await service.processNext();
+
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(database.receipt.categoryId).toBe(7);
+    expect(database.items).toMatchObject([{ categoryId: null }]);
+  });
+
+  it("never maps a model prediction to a user-created category", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(
+            JSON.stringify({ category: "Custom", score: 0.99 }),
+            { status: 200 },
+          ),
+        ),
+      ),
+    );
+    const database = new FakeDatabase();
+    database.categories = [
+      { id: 7, name: "Lainnya", keywords: [], userId: null },
+      { id: 8, name: "Custom", keywords: ["SPECIAL"], userId: "user-1" },
+    ];
+    const service = new OcrWorkerService(database.database, fakeClient(), {
+      engine: "tesseract",
+      categoryStrategy: "model",
+      maxAttempts: 3,
+      retryBaseMs: 5000,
+      retryFactor: 4,
+    });
+
+    await service.processNext();
+
+    expect(database.receipt.categoryId).toBe(7);
+    expect(database.items).toMatchObject([{ categoryId: null }]);
+  });
+
+  it("uses the model for the merchant only after item fallback finds no category", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (typeof init?.body !== "string") {
+          throw new Error("Expected JSON request body");
+        }
+        const requestBody = JSON.parse(init.body) as { text: string };
+        const category =
+          requestBody.text === "SHOP" ? "Transportasi" : "Unmapped";
+        return Promise.resolve(
+          new Response(JSON.stringify({ category, score: 0.9 }), {
+            status: 200,
+          }),
+        );
+      }),
+    );
+    const database = new FakeDatabase();
+    database.categories = [
+      { id: 2, name: "Transportasi", keywords: [], userId: null },
+      { id: 7, name: "Lainnya", keywords: [], userId: null },
+    ];
+    const service = new OcrWorkerService(database.database, fakeClient(), {
+      engine: "tesseract",
+      categoryStrategy: "model",
+      maxAttempts: 3,
+      retryBaseMs: 5000,
+      retryFactor: 4,
+    });
+
+    await service.processNext();
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(database.receipt.categoryId).toBe(2);
+    expect(database.items).toMatchObject([{ categoryId: null }]);
+  });
+
   it("does not overwrite a category already chosen by the user", async () => {
     const database = new FakeDatabase();
     database.receipt.categoryId = 42;
@@ -359,6 +678,7 @@ describe("OcrWorkerService", () => {
       },
       {
         engine: "tesseract",
+        categoryStrategy: "rules",
         maxAttempts: 3,
         retryBaseMs: 5000,
         retryFactor: 4,

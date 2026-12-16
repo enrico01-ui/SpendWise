@@ -72,7 +72,7 @@ Rules:
 | Public API | Node.js, Express, TypeScript, Prisma |
 | Database | PostgreSQL |
 | Authentication | JWT access and refresh tokens, bcrypt |
-| OCR service | Python 3.11, FastAPI, OpenCV, Tesseract, PaddleOCR |
+| OCR service | Python 3.11, FastAPI, OpenCV, Tesseract, PaddleOCR, scikit-learn, joblib |
 | Infrastructure | Docker Compose |
 | HTTP security | Helmet, same-origin proxy design, CSRF header and origin checks, express-rate-limit |
 | Logging | Pino and pino-http |
@@ -355,6 +355,14 @@ Category request and behavior:
 - Each matching receipt item receives its matched category. The worker only
   sets an automatic receipt category when no category has already been
   selected.
+- `CATEGORY_STRATEGY` accepts `rules`, `model`, or `hybrid` and defaults to
+  `rules`. With `model`, the worker asks the internal OCR service to classify
+  each item and, only when no item matches, the merchant name. With `hybrid`,
+  keyword rules are tried first for each item or merchant, and the model is
+  called only when the rules return `Lainnya`. Predictions map only to default
+  categories; unavailable (including HTTP 503), invalid, or unmapped
+  predictions fall back to the rules result for that text. Existing receipt
+  category aggregation and tie-breaking remain unchanged.
 - Users may update and delete only their own categories; default categories
   cannot be changed through the API. Deleting a category clears its category
   reference from receipts and items. A category referenced by a budget cannot
@@ -451,6 +459,16 @@ when the `paddle` Docker Compose profile is enabled; configure `OCR_URL` to
 endpoint lists only currently available engines. An unknown engine returns 422,
 while a supported but unavailable PaddleOCR engine returns HTTP 503 in the
 standard error format.
+
+`POST /category/predict` accepts `{"text":"..."}`
+and returns `{"category":"<default category name>","score":0.0}` where `score`
+is the predicted class probability. If `ocr/models/category.joblib` is absent,
+the endpoint returns HTTP 503 in the standard error format. The model can be
+trained in the OCR container with `python -m ml.train_category`; training reads
+`/app/data/category_labels.csv`, writes its model to `/app/models/`, and saves
+the evaluation report to `/app/eval-results/`. Refresh the keyword baseline
+with `npm run export:category-keywords` from `api/` after any intentional seed
+keyword change.
 
 ## Validation rules
 
