@@ -13,6 +13,7 @@ import { env } from "./config/env.js";
 import { duplicateRouter } from "./modules/duplicates/duplicates.routes.js";
 import { categoriesRouter } from "./modules/categories/categories.routes.js";
 import { analyticsRouter } from "./modules/analytics/analytics.routes.js";
+import { budgetsRouter } from "./modules/budgets/budgets.routes.js";
 
 export const createApp = () => {
   const app = express();
@@ -41,6 +42,7 @@ export const createApp = () => {
   app.use("/api/v1/auth", authRouter);
   app.use("/api/v1/categories", categoriesRouter);
   app.use("/api/v1/analytics", analyticsRouter);
+  app.use("/api/v1/budgets", budgetsRouter);
   app.use("/api/v1/receipts", duplicateRouter);
   app.use("/api/v1/receipts", receiptRouter);
   app.use(notFound);

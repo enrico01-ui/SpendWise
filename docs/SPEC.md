@@ -41,6 +41,7 @@ src/
     duplicates/
     categories/
     analytics/
+    budgets/
     validation/
     ocr-worker/
     health/
@@ -308,6 +309,29 @@ and dates/months are interpreted in UTC.
 
 Invalid analytics query parameters and reversed date ranges return HTTP `422`
 in the standard error format.
+
+### Budgets
+
+Both budget endpoints require authentication. Month values use UTC calendar
+months.
+
+- `GET /budgets?month=YYYY-MM` returns an array with one row per budget saved
+  for the authenticated user and month:
+  `{categoryId,categoryName,month,limitAmount,spent,remaining}`.
+- `spent` is the sum of `totalAmount` for that user's `CONFIRMED` receipts with
+  the same receipt-level category and a `purchaseDate` inside the month.
+  `remaining` is `limitAmount - spent` and may be negative.
+- `PUT /budgets` accepts
+  `{"budgets":[{"categoryId","month","limitAmount"}]}` and returns the
+  upserted rows as `{categoryId,categoryName,month,limitAmount}`. Amounts are
+  non-negative integer rupiah. Categories must be defaults or owned by the
+  authenticated user. Each user/category/month pair is upserted; omitted
+  budgets are not deleted.
+- Invalid months return HTTP `422`. Invalid request bodies return HTTP `400`.
+
+The dashboard displays each budget's spent amount and remaining limit. Usage
+below 80% is neutral, from 80% through 100% is warning, and above 100% is
+critical. The edit dialog saves limits for the selected dashboard month.
 
 Receipt review request bodies:
 
