@@ -1,8 +1,11 @@
 name: CI
 
+permissions:
+  contents: read
+
 on:
   push:
-    branches: ["**"]
+    branches: [main]
   pull_request:
 
 concurrency:
@@ -11,8 +14,9 @@ concurrency:
 
 jobs:
   api:
-    name: API tests and database migration
+    name: API checks, migration, and build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -53,14 +57,15 @@ jobs:
           DATABASE_URL: postgresql://spendwise:spendwise@localhost:5432/spendwise_test?schema=public
 
       - name: Run API tests
-        run: npm test
+        run: npm run check
 
       - name: Build API
         run: npm run build
 
   web:
-    name: Web build
+    name: Web tests and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: web
@@ -78,8 +83,12 @@ jobs:
       - name: Install web dependencies
         run: npm ci --include=optional
 
+      # The lockfile is missing this Linux optional dependency.
       - name: Install Rollup Linux binary
         run: npm install --no-save @rollup/rollup-linux-x64-gnu@4.68.3
+
+      - name: Run web tests
+        run: npm test
 
       - name: Build web
         run: npm run build
@@ -87,6 +96,7 @@ jobs:
   ocr:
     name: OCR tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: ocr
@@ -110,6 +120,7 @@ jobs:
   docker:
     name: Docker Compose build and smoke test
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     needs: [api, web, ocr]
     env:
       POSTGRES_USER: spendwise
@@ -147,3 +158,27 @@ jobs:
       - name: Stop services
         if: always()
         run: docker compose down -v
+
+  e2e:
+    name: End-to-end API tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+
+      - name: Install API dependencies
+        run: npm ci --include=optional
+
+      - name: Run end-to-end tests
+        run: npm run test:e2e

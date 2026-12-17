@@ -1,5 +1,7 @@
 # SpendWise
 
+[![CI](https://github.com/enrico01-ui/SpendWise/actions/workflows/ci.yml/badge.svg)](https://github.com/enrico01-ui/SpendWise/actions/workflows/ci.yml)
+
 SpendWise turns receipt photos into validated, categorized expense data.
 
 ## Run with Docker Compose
@@ -42,10 +44,11 @@ The default OCR image does not install PaddleOCR.
 
 ## Continuous integration
 
-GitHub Actions runs on every push and pull request. The workflow tests the API
-against PostgreSQL 16, applies the Prisma migration, builds the web application,
-runs the OCR pytest suite, and builds and smoke-tests the complete Docker Compose
-stack, including the API and OCR health endpoints.
+GitHub Actions runs on pull requests and pushes to `main`. Its jobs typecheck,
+lint, test, migrate, and build the API against PostgreSQL 16; test and build the
+web application; run the OCR pytest suite; build and smoke-test the complete
+Docker Compose stack, including the API and OCR health endpoints; and run the
+API end-to-end flow against an isolated Docker Compose project.
 
 ## End-to-end API test
 
