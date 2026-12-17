@@ -60,35 +60,80 @@ a receipt as `CONFIRMED`.
 - Node.js 22 and npm (for local API/web checks)
 - Python 3.11 (for OCR tests)
 
-### Start the app
+### Configure and start the demo
+
+The production-style Compose stack builds a static web app, proxies `/api` on
+the same origin, and seeds the demo account and synthetic receipts at API
+startup. Copy the example environment file, then replace `JWT_SECRET` with a
+fresh random value before using the stack outside a local demo:
 
 ```powershell
 git clone https://github.com/enrico01-ui/SpendWise.git
 cd SpendWise
 Copy-Item .env.example .env
-docker compose up --build -d
-docker compose ps
+docker compose -f docker-compose.prod.yml up --build -d
+docker compose -f docker-compose.prod.yml ps
 ```
 
 On macOS, Linux, or Git Bash, use `cp .env.example .env` instead of
-`Copy-Item`. The API is at <http://localhost:3000>, and the web app is at
-<http://localhost:5173>. OCR is internal to the Compose network; check it with:
+`Copy-Item`. The web app is at <http://localhost:8080>; API, OCR, and database
+ports are not published to the host. Log in with:
+
+- **Email:** `demo@spendwise.local`
+- **Password:** `SpendWiseDemoOnly!` (demo only; never use for real receipts)
+
+The seed creates 15 clearly synthetic confirmed receipts across the current and
+previous two months, plus sample budgets. On API startup it upserts those
+synthetic records without deleting other receipts or touching other users'
+data. You can run it again manually:
 
 ```sh
-docker compose exec -T ocr python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"
+docker compose -f docker-compose.prod.yml exec api npm run seed:demo
 ```
 
-Seed the built-in categories:
+For an HTTPS deployment, terminate TLS in front of the web service, set
+`APP_ORIGIN` to the exact public `https://` origin, and set
+`COOKIE_SECURE=true`. The API rejects an HTTPS origin with insecure cookies.
 
-```sh
-docker compose exec -T api npx prisma migrate deploy
-docker compose exec -T api npm run seed
-```
+### Environment variables
 
-The API also applies migrations on startup; running this command explicitly
-ensures the schema is ready before the seed runs.
-This seeds categories only; no demo account or receipt images are included.
-Register through the web app and upload a receipt to try the workflow.
+Every setting below is defined and commented in `.env.example`. The production
+Compose file requires its configuration variables rather than supplying
+Compose defaults.
+
+| Variable | Purpose |
+| --- | --- |
+| `POSTGRES_USER` | PostgreSQL account name. |
+| `POSTGRES_PASSWORD` | PostgreSQL password; the example value is for local demo use only. |
+| `POSTGRES_DB` | PostgreSQL database name. |
+| `DATABASE_URL` | API connection URL; keep its credentials and database aligned with the three PostgreSQL values above. |
+| `DEMO_PASSWORD` | Password for the public demo account; use only with synthetic demo data. |
+| `JWT_SECRET` | Random signing key of at least 32 characters; generate a new value for every deployment. |
+| `APP_ORIGIN` | Exact browser origin, without a path; use the public HTTPS origin in production. |
+| `COOKIE_SECURE` | Set `true` behind HTTPS; the local HTTP demo uses `false`. |
+| `WEB_PORT` | Host port that exposes the web app; API, OCR, and PostgreSQL are never published. |
+| `NODE_ENV` | Must remain `production` for this Compose file. |
+| `API_PORT` | Internal API port; keep at `3000` to match the healthcheck and Nginx proxy. |
+| `UPLOAD_DIR` | API upload path; keep `uploads` to match the persistent named volume. |
+| `OCR_PORT` | Internal OCR service port; keep it aligned with `OCR_URL`. |
+| `OCR_URL` | API-to-OCR internal service URL, normally `http://ocr:8000`. |
+| `OCR_DEFAULT_ENGINE` | Engine used for uploaded receipts; `tesseract` is the included default. |
+| `OCR_PREPROCESS_CONFIG` | JSON object configuring OCR preprocessing; `{}` leaves the preset unchanged. |
+| `WORKER_ENABLED` | Enables asynchronous receipt processing; must be `true` for the app. |
+| `CATEGORY_STRATEGY` | Receipt categorization strategy: `rules`, `model`, or `hybrid`. |
+| `WORKER_POLL_MS` | Delay between worker polls, in milliseconds. |
+| `WORKER_RECOVERY_INTERVAL_MS` | Interval for recovering stuck jobs, in milliseconds. |
+| `WORKER_STUCK_AFTER_MS` | Age after which a processing job is considered stuck, in milliseconds. |
+| `WORKER_MAX_ATTEMPTS` | Maximum OCR attempts per receipt. |
+| `WORKER_RETRY_BASE_MS` | Base delay before a failed OCR retry, in milliseconds. |
+| `WORKER_RETRY_FACTOR` | Multiplier used to increase retry delays. |
+| `AUTH_RATE_LIMIT_WINDOW_MS` | Authentication rate-limit window, in milliseconds. |
+| `AUTH_LOGIN_REGISTER_LIMIT` | Maximum login and registration requests per window. |
+| `AUTH_REFRESH_LIMIT` | Maximum refresh requests per window. |
+| `LOG_LEVEL` | Pino log level, such as `info` or `warn`. |
+| `API_HOST_PORT` | Development Compose API port only; the production Compose stack ignores it. |
+| `VITE_API_URL` | Web API path; keep `/api/v1` so the browser uses the same origin. |
+| `API_PROXY_TARGET` | Development Vite proxy target; production uses the web container's Nginx proxy. |
 
 ### Run tests
 
