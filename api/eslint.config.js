@@ -25,4 +25,12 @@ export default typescriptEslint.config(
       },
     },
   },
+  {
+    files: ["**/*.mjs"],
+    languageOptions: {
+      globals: {
+        ...globals.node,
+      },
+    },
+  },
 );
