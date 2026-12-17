@@ -1,0 +1,30 @@
+services:
+  db:
+    environment:
+      POSTGRES_USER: spendwise_e2e
+      POSTGRES_PASSWORD: spendwise_e2e
+      POSTGRES_DB: spendwise_e2e
+    ports:
+      - "127.0.0.1:${E2E_DB_HOST_PORT:-55432}:5432"
+
+  api:
+    environment:
+      DATABASE_URL: postgresql://spendwise_e2e:spendwise_e2e@db:5432/spendwise_e2e?schema=public
+      JWT_SECRET: spendwise-e2e-jwt-secret-for-tests-only
+      NODE_ENV: development
+      APP_ORIGIN: http://localhost:5173
+      COOKIE_SECURE: "false"
+      WORKER_ENABLED: "true"
+      WORKER_POLL_MS: "100"
+      WORKER_RECOVERY_INTERVAL_MS: "500"
+      WORKER_STUCK_AFTER_MS: "5000"
+      WORKER_MAX_ATTEMPTS: "3"
+      WORKER_RETRY_BASE_MS: "100"
+      WORKER_RETRY_FACTOR: "1"
+      AUTH_RATE_LIMIT_WINDOW_MS: "60000"
+      AUTH_LOGIN_REGISTER_LIMIT: "100"
+      AUTH_REFRESH_LIMIT: "100"
+
+  ocr:
+    ports:
+      - "127.0.0.1:${E2E_OCR_HOST_PORT:-58000}:8000"

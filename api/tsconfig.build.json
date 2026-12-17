@@ -1,4 +1,9 @@
 {
   "extends": "./tsconfig.json",
-  "exclude": ["src/**/*.test.ts", "scripts/**/*.ts"]
+  "exclude": [
+    "src/**/*.test.ts",
+    "tests/**/*.ts",
+    "scripts/**/*.ts",
+    "vitest.e2e.config.ts"
+  ]
 }

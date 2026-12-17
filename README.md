@@ -47,6 +47,22 @@ against PostgreSQL 16, applies the Prisma migration, builds the web application,
 runs the OCR pytest suite, and builds and smoke-tests the complete Docker Compose
 stack, including the API and OCR health endpoints.
 
+## End-to-end API test
+
+From `api/`, run the real registration-to-confirmation flow against an isolated
+Docker Compose stack:
+
+```sh
+npm run test:e2e
+```
+
+Docker Compose and the API's installed npm dependencies are required. The test
+stack uses a separate database, temporary host ports, and fast worker retries;
+the runner prints its container logs on failure and removes its isolated
+containers and volumes afterward. The committed receipt image contains only
+synthetic text. To regenerate it, install Python OpenCV and run
+`python scripts/generate-e2e-fixture.py` from `api/`.
+
 ## Local development
 
 See the individual `api/`, `ocr/`, and `web/` directories for their package and
