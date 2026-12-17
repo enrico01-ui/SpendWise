@@ -4,6 +4,14 @@ const envSchema = z
   .object({
     DATABASE_URL: z.string().min(1),
     JWT_SECRET: z.string().optional(),
+    DEMO_PASSWORD: z
+      .string()
+      .min(8)
+      .refine(
+        (password) => Buffer.byteLength(password, "utf8") <= 72,
+        "DEMO_PASSWORD must not exceed 72 bytes",
+      )
+      .optional(),
     APP_ORIGIN: z.string().url().default("http://localhost:5173"),
     COOKIE_SECURE: z.enum(["true", "false"]).optional(),
     API_PORT: z.coerce.number().int().positive().default(3000),
@@ -75,6 +83,16 @@ const envSchema = z
         path: ["JWT_SECRET"],
         message:
           "JWT_SECRET must be at least 32 characters outside NODE_ENV=test",
+      });
+    }
+    if (
+      value.APP_ORIGIN.startsWith("https://") &&
+      value.COOKIE_SECURE !== "true"
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["COOKIE_SECURE"],
+        message: "COOKIE_SECURE must be true when APP_ORIGIN uses HTTPS",
       });
     }
   });
