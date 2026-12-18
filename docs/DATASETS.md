@@ -3,7 +3,7 @@
 ## CORD
 
 - **Title:** CORD: A Consolidated Receipt Dataset for Post-OCR Parsing
-- **Authors:** Seunghyun Park, Seungju Shin, Jeongyeon Lee, Sungrae Lee, Kijung Surh, Hyungyu Seo, Sangha Lee
+- **Authors:** Seunghyun Park, Seung Shin, Bado Lee, Junyeop Lee, Jaeheung Surh, Minjoon Seo, Hwalsuk Lee
 - **Venue:** NeurIPS 2019 Document Intelligence Workshop
 - **License:** [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)
 - **Source:** [naver-clova-ix/cord-v2 on Hugging Face](https://huggingface.co/datasets/naver-clova-ix/cord-v2)
@@ -21,8 +21,10 @@ receipts (`r009`, a PLN prepaid electricity token, and `r010`). The photos vary 
 lighting, angle, creases, shadows, hands covering part of the paper, and POS layout.
 Dates range from 2017 to 2026.
 
-**Source:** TODO. State here how these photos were obtained (taken by me, or collected
-from elsewhere) and, for any collected from elsewhere, where from and under what terms.
+**Source:** The source and acquisition terms have not been documented yet. The
+repository cannot confirm whether these are personally captured receipts or
+were collected from elsewhere. They must not be assumed to be redistributable
+until that information is recorded and their rights/permissions are clear.
 
 **Anonymization.** The uncovered originals are kept outside the repository. The copies in
 `data/receipts/` have black boxes drawn over personal data:

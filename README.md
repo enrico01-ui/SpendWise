@@ -234,11 +234,17 @@ error analysis, and limitations.
 
 ## What failed or changed
 
-During Quick Start verification against a fresh database, running the category
-seed immediately after `docker compose up -d` failed because the API container
-had not finished applying its migrations. I added an explicit
-`npx prisma migrate deploy` step before the seed command and verified both
-commands against an isolated Compose database.
+- Quick Start verification found that category seeding could run before Prisma
+  migrations finished on a fresh database. The verification commands now apply
+  migrations explicitly before seeding and are tested against an isolated
+  Compose database.
+- An OCR ablation initially attributed the preprocessing gain to adaptive
+  thresholding. Re-running the experiment after a border-mode fix showed that
+  the apparent gain was mostly compensating for a deskew bug; the final README
+  reports the corrected experiment and keeps `none` as the default.
+- The initial test split for the own receipts was contaminated after parser test
+  cases were built from receipts in that split. The split was changed and the
+  experiment history is documented rather than rewritten.
 
 ## Project structure
 
@@ -268,17 +274,20 @@ commands against an isolated Compose database.
 
 ## Limitations and future work
 
-- A clean clone contains no demo user or receipt data. The local evaluation
-  dataset is intentionally kept outside version control.
+- A clean clone contains no evaluation dataset; the local receipt images and
+  ground truth are intentionally outside version control. Startup creates
+  synthetic demo records and a public demo account for local or production-style
+  demo use.
 - PaddleOCR is optional and is not installed in the default OCR image; enable
   the `paddle` Compose profile to use it.
 - The `model` and `hybrid` category strategies are opt-in. The default is
   `rules`, and a trained category model is not bundled.
 - The current evaluation uses a small test split; see the caveats in
   [docs/EVALUATION.md](docs/EVALUATION.md).
-- The project has no `LICENSE` file yet. CORD's CC BY 4.0 terms apply to that
-  dataset only, not to the SpendWise source code.
+- CORD's CC BY 4.0 terms apply to that dataset only, not to the SpendWise source
+  code.
 
 ## License
 
-No license for the SpendWise source code has been specified.
+SpendWise source code is licensed under the [MIT License](LICENSE).
+CORD remains subject to its separate CC BY 4.0 license.
