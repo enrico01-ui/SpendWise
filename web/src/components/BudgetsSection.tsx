@@ -1,6 +1,15 @@
-import { useState, type FormEvent } from "react";
-import { Button, Card, Input } from "./ui";
-import { formatRupiah } from "../lib/format";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  Button,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  Input,
+  Select,
+  Skeleton,
+} from "./ui";
+import { categoryColor } from "../lib/categoryColor";
+import { formatMonth, formatRupiah } from "../lib/format";
 import type { Category } from "../types/receipt";
 import type { BudgetInput, BudgetSummary } from "../types/budgets";
 
@@ -45,6 +54,7 @@ export function BudgetsSection({
   onSave,
   onRetry,
 }: BudgetsSectionProps) {
+  const headingId = useId();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [drafts, setDrafts] = useState<BudgetDraft[]>([]);
   const [formError, setFormError] = useState("");
@@ -101,213 +111,234 @@ export function BudgetsSection({
     }
   };
 
+  const hasBudgets = !isLoading && !error && budgets.length > 0;
+  let body: ReactNode;
   if (isLoading) {
-    return (
-      <Card className="p-4" aria-label="Loading budgets" aria-busy="true">
-        Loading budgets...
-      </Card>
+    body = (
+      <div role="status" aria-busy="true" className="space-y-4">
+        <span className="sr-only">Loading budgets</span>
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="space-y-2">
+            <Skeleton className="h-4 w-2/5" />
+            <Skeleton className="h-2 w-full" />
+          </div>
+        ))}
+      </div>
     );
-  }
-  if (error) {
-    return (
-      <Card className="space-y-3 p-4">
-        <p role="alert" className="text-sm text-red-700">{error}</p>
-        <Button onClick={onRetry}>Retry budgets</Button>
-      </Card>
+  } else if (error) {
+    body = (
+      <ErrorState
+        message={error}
+        action={
+          <Button variant="secondary" onClick={onRetry}>
+            Retry budgets
+          </Button>
+        }
+      />
+    );
+  } else if (budgets.length === 0) {
+    body = (
+      <EmptyState
+        level={3}
+        title="Set your first budget"
+        description="No budgets set for this month. Add a monthly limit per category to keep track of your spending."
+        action={<Button onClick={openDialog}>Set a budget</Button>}
+      />
+    );
+  } else {
+    body = (
+      <div className="space-y-4">
+        {budgets.map((budget) => {
+          const percentage = budgetPercentage(budget);
+          const fill = Number.isFinite(percentage)
+            ? Math.min(100, Math.max(0, percentage))
+            : 100;
+          const percentageLabel = Number.isFinite(percentage)
+            ? `${Math.round(percentage)}% used`
+            : "Over budget";
+          return (
+            <div key={budget.categoryId} className="space-y-1.5">
+              <div className="flex flex-wrap justify-between gap-x-3 gap-y-1 text-sw-sm">
+                <span className="flex items-center gap-2 font-semibold">
+                  <span
+                    className="sw-swatch"
+                    aria-hidden="true"
+                    style={{ background: categoryColor(budget.categoryId) }}
+                  />
+                  {budget.categoryName}
+                </span>
+                <span className="sw-money">
+                  {formatRupiah(budget.spent)} / {formatRupiah(budget.limitAmount)}
+                </span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label={`${budget.categoryName} budget usage`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(fill)}
+                className="h-2 overflow-hidden rounded-full bg-line"
+              >
+                <div
+                  className={`h-full rounded-full ${budgetTone(percentage)}`}
+                  style={{ width: `${fill}%` }}
+                />
+              </div>
+              <div className="flex justify-between gap-2 text-sw-xs text-ink-muted">
+                <span>{percentageLabel}</span>
+                <span>Remaining: {formatRupiah(budget.remaining)}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     );
   }
 
   return (
-    <Card className="space-y-4 p-4">
+    <section aria-labelledby={headingId} className="border-t border-line pt-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Budgets</h2>
-          <p className="text-sm text-slate-500">{month}</p>
+          <h2 id={headingId} className="m-0 text-sw-lg font-bold">
+            Budgets
+          </h2>
+          <p className="m-0 text-sw-sm text-ink-muted">{formatMonth(month)}</p>
         </div>
-        <Button
-          className="bg-white text-slate-800 ring-1 ring-slate-300 hover:bg-slate-100"
-          onClick={openDialog}
-        >
-          Edit budgets
-        </Button>
+        {hasBudgets && (
+          <Button variant="secondary" onClick={openDialog}>
+            Edit budgets
+          </Button>
+        )}
       </div>
-
-      {budgets.length === 0 ? (
-        <p className="text-sm text-slate-500">No budgets set for this month.</p>
-      ) : (
-        <div className="space-y-4">
-          {budgets.map((budget) => {
-            const percentage = budgetPercentage(budget);
-            const fill = Number.isFinite(percentage)
-              ? Math.min(100, Math.max(0, percentage))
-              : 100;
-            const percentageLabel = Number.isFinite(percentage)
-              ? `${Math.round(percentage)}% used`
-              : "Over budget";
-            return (
-              <div key={budget.categoryId} className="space-y-1.5">
-                <div className="flex flex-wrap justify-between gap-2 text-sm">
-                  <span className="font-medium">{budget.categoryName}</span>
-                  <span className="tabular-nums">
-                    {formatRupiah(budget.spent)} / {formatRupiah(budget.limitAmount)}
-                  </span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label={`${budget.categoryName} budget usage`}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={Math.round(fill)}
-                  className="h-2 overflow-hidden rounded-full bg-slate-100"
-                >
-                  <div
-                    className={`h-full rounded-full ${budgetTone(percentage)}`}
-                    style={{ width: `${fill}%` }}
-                  />
-                </div>
-                <div className="flex justify-between gap-2 text-xs text-slate-500">
-                  <span>{percentageLabel}</span>
-                  <span>Remaining: {formatRupiah(budget.remaining)}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
+      <div className="mt-4">{body}</div>
 
       {dialogOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="budgets-dialog-title"
-            className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 shadow-xl"
-          >
-            <form onSubmit={saveBudgets} className="space-y-4">
-              <div>
-                <h3 id="budgets-dialog-title" className="text-lg font-semibold">
-                  Edit budgets
-                </h3>
-                <p className="text-sm text-slate-500">
-                  Set monthly limits for {month}.
-                </p>
-              </div>
-              <div className="space-y-3">
-                {drafts.map((draft, index) => {
-                  const category = categories.find(
-                    (candidate) => candidate.id === draft.categoryId,
-                  );
-                  const available = categories.filter(
-                    (candidate) =>
-                      candidate.id === draft.categoryId ||
-                      !drafts.some(
-                        (other, otherIndex) =>
-                          otherIndex !== index &&
-                          other.categoryId === candidate.id,
-                      ),
-                  );
-                  return (
-                    <div
-                      key={`${draft.categoryId}-${index}`}
-                      className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
-                    >
-                      {draft.existing ? (
-                        <label className="self-center text-sm font-medium">
-                          {category?.name ?? `Category ${draft.categoryId}`}
-                        </label>
-                      ) : (
-                        <div>
-                          <label
-                            className="sr-only"
-                            htmlFor={`budget-category-${index}`}
-                          >
-                            Category
-                          </label>
-                          <select
-                            id={`budget-category-${index}`}
-                            value={draft.categoryId}
-                            onChange={(event) => {
-                              const categoryId = Number(event.currentTarget.value);
-                              setDrafts(
-                                drafts.map((entry, entryIndex) =>
-                                  entryIndex === index
-                                    ? { ...entry, categoryId }
-                                    : entry,
-                                ),
-                              );
-                            }}
-                            className="min-h-10 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
-                          >
-                            {available.map((option) => (
-                              <option key={option.id} value={option.id}>
-                                {option.name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
-                      <label className="sr-only" htmlFor={`budget-limit-${index}`}>
-                        Monthly limit
-                      </label>
-                      <Input
-                        id={`budget-limit-${index}`}
-                        aria-label={`${category?.name ?? "Category"} monthly limit`}
-                        type="number"
-                        min={0}
-                        step={1}
-                        required
-                        value={draft.limitAmount}
-                        onChange={(event) => {
-                          const limitAmount = event.currentTarget.value;
-                          setDrafts(
-                            drafts.map((entry, entryIndex) =>
-                              entryIndex === index
-                                ? { ...entry, limitAmount }
-                                : entry,
-                            ),
-                          );
-                        }}
-                      />
-                      {!draft.existing && (
-                        <Button
-                          className="bg-white text-slate-800 ring-1 ring-slate-300 hover:bg-slate-100"
-                          onClick={() =>
-                            setDrafts(drafts.filter((_, entryIndex) => entryIndex !== index))
-                          }
+        <Dialog
+          title="Edit budgets"
+          description={`Set monthly limits for ${formatMonth(month)}.`}
+          onClose={() => {
+            if (!isSaving) setDialogOpen(false);
+          }}
+        >
+          <form onSubmit={saveBudgets} className="space-y-4">
+            <div className="space-y-3">
+              {drafts.map((draft, index) => {
+                const category = categories.find(
+                  (candidate) => candidate.id === draft.categoryId,
+                );
+                const available = categories.filter(
+                  (candidate) =>
+                    candidate.id === draft.categoryId ||
+                    !drafts.some(
+                      (other, otherIndex) =>
+                        otherIndex !== index &&
+                        other.categoryId === candidate.id,
+                    ),
+                );
+                return (
+                  <div
+                    key={`${draft.categoryId}-${index}`}
+                    className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]"
+                  >
+                    {draft.existing ? (
+                      <span className="self-center text-sw-sm font-semibold">
+                        {category?.name ?? `Category ${draft.categoryId}`}
+                      </span>
+                    ) : (
+                      <div>
+                        <label
+                          className="sr-only"
+                          htmlFor={`budget-category-${index}`}
                         >
-                          Remove
-                        </Button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                          Category
+                        </label>
+                        <Select
+                          id={`budget-category-${index}`}
+                          value={draft.categoryId}
+                          onChange={(event) => {
+                            const categoryId = Number(event.currentTarget.value);
+                            setDrafts(
+                              drafts.map((entry, entryIndex) =>
+                                entryIndex === index
+                                  ? { ...entry, categoryId }
+                                  : entry,
+                              ),
+                            );
+                          }}
+                        >
+                          {available.map((option) => (
+                            <option key={option.id} value={option.id}>
+                              {option.name}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                    )}
+                    <label className="sr-only" htmlFor={`budget-limit-${index}`}>
+                      Monthly limit
+                    </label>
+                    <Input
+                      id={`budget-limit-${index}`}
+                      aria-label={`${category?.name ?? "Category"} monthly limit`}
+                      type="number"
+                      min={0}
+                      step={1}
+                      required
+                      value={draft.limitAmount}
+                      onChange={(event) => {
+                        const limitAmount = event.currentTarget.value;
+                        setDrafts(
+                          drafts.map((entry, entryIndex) =>
+                            entryIndex === index
+                              ? { ...entry, limitAmount }
+                              : entry,
+                          ),
+                        );
+                      }}
+                    />
+                    {!draft.existing && (
+                      <Button
+                        variant="secondary"
+                        onClick={() =>
+                          setDrafts(
+                            drafts.filter((_, entryIndex) => entryIndex !== index),
+                          )
+                        }
+                      >
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <Button
+              variant="secondary"
+              disabled={drafts.length >= categories.length}
+              onClick={addCategory}
+            >
+              Add category
+            </Button>
+            {formError && (
+              <p role="alert" className="m-0 text-sw-sm text-danger">
+                {formError}
+              </p>
+            )}
+            <div className="flex justify-end gap-2">
               <Button
-                className="bg-white text-slate-800 ring-1 ring-slate-300 hover:bg-slate-100"
-                disabled={drafts.length >= categories.length}
-                onClick={addCategory}
+                variant="secondary"
+                disabled={isSaving}
+                onClick={() => setDialogOpen(false)}
               >
-                Add category
+                Cancel
               </Button>
-              {formError && (
-                <p role="alert" className="text-sm text-red-700">{formError}</p>
-              )}
-              <div className="flex justify-end gap-2">
-                <Button
-                  className="bg-white text-slate-800 ring-1 ring-slate-300 hover:bg-slate-100"
-                  disabled={isSaving}
-                  onClick={() => setDialogOpen(false)}
-                >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isSaving || drafts.length === 0}>
-                  {isSaving ? "Saving..." : "Save budgets"}
-                </Button>
-              </div>
-            </form>
-          </section>
-        </div>
+              <Button type="submit" disabled={isSaving || drafts.length === 0}>
+                {isSaving ? "Saving..." : "Save budgets"}
+              </Button>
+            </div>
+          </form>
+        </Dialog>
       )}
-    </Card>
+    </section>
   );
 }

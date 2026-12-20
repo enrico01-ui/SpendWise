@@ -7,10 +7,12 @@ import { apiRequest, getAccessToken } from "../lib/api";
 import type { Category, ReceiptReview, ReceiptWarning } from "../types/receipt";
 import {
   Button,
-  Card,
+  Dialog,
   ErrorState,
   Input,
   LoadingState,
+  Panel,
+  Select,
 } from "../components/ui";
 
 const baseUrl =
@@ -464,10 +466,10 @@ export function ReceiptReviewPage() {
   }
   if (!receipt) {
     return (
-      <Card className="p-8 text-center">
-        <p className="mb-4 text-slate-600">Receipt not found.</p>
+      <Panel className="p-8 text-center">
+        <p className="mb-4 text-ink-muted">Receipt not found.</p>
         <Button onClick={() => navigate("/receipts")}>Back to receipts</Button>
-      </Card>
+      </Panel>
     );
   }
 
@@ -488,10 +490,7 @@ export function ReceiptReviewPage() {
           <h1 className="text-xl font-semibold">Review receipt</h1>
           <p className="text-sm text-slate-500">{receipt.id}</p>
         </div>
-        <Button
-          className="border border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
-          onClick={() => navigate("/receipts")}
-        >
+        <Button variant="secondary" onClick={() => navigate("/receipts")}>
           Back to receipts
         </Button>
       </div>
@@ -507,7 +506,7 @@ export function ReceiptReviewPage() {
         </section>
       )}
       {receipt.duplicateOf && (
-        <Card className="space-y-3 border-amber-300 bg-amber-50 p-4">
+        <Panel className="space-y-3 border-amber-300 bg-amber-50 p-4">
           <div>
             <h2 className="font-semibold text-amber-950">
               Possible duplicate receipt
@@ -560,7 +559,7 @@ export function ReceiptReviewPage() {
               Keep
             </Button>
             <Button
-              className="bg-red-700 hover:bg-red-600"
+              variant="danger"
               disabled={isDirty || resolveDuplicateMutation.isPending}
               onClick={() => resolveDuplicateMutation.mutate("discard")}
             >
@@ -581,7 +580,7 @@ export function ReceiptReviewPage() {
               }
             />
           )}
-        </Card>
+        </Panel>
       )}
       {notice && (
         <p role="status" className="text-sm text-emerald-700">
@@ -593,7 +592,7 @@ export function ReceiptReviewPage() {
         onSubmit={onSubmit}
         className="grid items-start gap-4 lg:grid-cols-2"
       >
-        <Card className="p-3">
+        <Panel className="p-3">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">Receipt image</h2>
             <label className="flex items-center gap-2 text-sm">
@@ -611,6 +610,7 @@ export function ReceiptReviewPage() {
           </div>
           <div className="mb-3 flex gap-2">
             <Button
+              variant="secondary"
               aria-label="Zoom out"
               onClick={() => adjustZoom(-0.25)}
               disabled={zoom <= 0.5}
@@ -618,6 +618,7 @@ export function ReceiptReviewPage() {
               −
             </Button>
             <Button
+              variant="secondary"
               aria-label="Zoom in"
               onClick={() => adjustZoom(0.25)}
               disabled={zoom >= 4}
@@ -625,7 +626,7 @@ export function ReceiptReviewPage() {
               +
             </Button>
             <Button
-              className="border border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
+              variant="secondary"
               onClick={() => {
                 setZoom(1);
                 setPan({ x: 0, y: 0 });
@@ -633,7 +634,7 @@ export function ReceiptReviewPage() {
             >
               Reset view
             </Button>
-            <span className="self-center text-sm text-slate-500">
+            <span className="self-center text-sw-sm text-ink-muted">
               {Math.round(zoom * 100)}%
             </span>
           </div>
@@ -665,14 +666,14 @@ export function ReceiptReviewPage() {
                 }}
               />
             ) : (
-              <p className="text-sm text-slate-500">
+              <p className="text-sw-sm text-ink-muted">
                 No receipt image available.
               </p>
             )}
           </div>
-        </Card>
+        </Panel>
 
-        <Card className="p-5">
+        <Panel className="p-5">
           <h2 className="mb-4 font-semibold">Receipt details</h2>
           <div className="space-y-4">
             <FormField
@@ -709,11 +710,7 @@ export function ReceiptReviewPage() {
               />
             </FormField>
             <FormField label="Category" error={errors.categoryId?.message}>
-              <select
-                aria-label="Category"
-                className="min-h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-                {...register("categoryId")}
-              >
+              <Select aria-label="Category" {...register("categoryId")}>
                 <option value="">Uncategorized</option>
                 {categoriesQuery.data?.map((category) => (
                   <option key={category.id} value={category.id}>
@@ -728,7 +725,7 @@ export function ReceiptReviewPage() {
                       Category {receipt.categoryId}
                     </option>
                   )}
-              </select>
+              </Select>
               {categoriesQuery.isLoading && (
                 <p className="mt-1 text-xs text-slate-500">
                   Loading categories...
@@ -752,6 +749,7 @@ export function ReceiptReviewPage() {
               <div className="mb-2 flex items-center justify-between">
                 <h3 className="font-medium">Items</h3>
                 <Button
+                  variant="secondary"
                   onClick={() =>
                     itemFields.append({
                       name: "",
@@ -823,7 +821,7 @@ export function ReceiptReviewPage() {
                           <td className="py-2">
                             <Button
                               aria-label={`Remove item ${index + 1}`}
-                              className="bg-red-700 hover:bg-red-600"
+                              variant="danger"
                               onClick={() => itemFields.remove(index)}
                             >
                               Remove
@@ -870,7 +868,6 @@ export function ReceiptReviewPage() {
               {saveMutation.isPending ? "Saving..." : "Save"}
             </Button>
             <Button
-              className="bg-emerald-700 hover:bg-emerald-600"
               disabled={
                 blockingErrors ||
                 isDirty ||
@@ -882,7 +879,7 @@ export function ReceiptReviewPage() {
               {confirmMutation.isPending ? "Confirming..." : "Confirm receipt"}
             </Button>
             <Button
-              className="border border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
+              variant="secondary"
               onClick={() => {
                 setEngine(receipt.latestOcr?.engine ?? "tesseract");
                 setReprocessOpen(true);
@@ -892,88 +889,61 @@ export function ReceiptReviewPage() {
               Reprocess
             </Button>
           </div>
-        </Card>
+        </Panel>
       </form>
 
       {reprocessOpen && (
-        <div className="fixed inset-0 z-10 flex items-center justify-center bg-slate-950/40 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reprocess-title"
-            className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"
+        <Dialog
+          title="Reprocess receipt"
+          onClose={() => setReprocessOpen(false)}
+        >
+          <label
+            htmlFor="ocr-engine"
+            className="mb-1 block text-sw-sm font-semibold"
           >
-            <h2 id="reprocess-title" className="mb-4 text-lg font-semibold">
-              Reprocess receipt
-            </h2>
-            <label
-              htmlFor="ocr-engine"
-              className="mb-1 block text-sm font-medium"
+            OCR engine
+          </label>
+          <Select
+            id="ocr-engine"
+            className="mb-5"
+            value={engine}
+            onChange={(event) => setEngine(event.target.value)}
+          >
+            {availableEngines.map((availableEngine) => (
+              <option key={availableEngine} value={availableEngine}>
+                {availableEngine}
+              </option>
+            ))}
+          </Select>
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setReprocessOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={reprocessMutation.isPending}
+              onClick={() => reprocessMutation.mutate()}
             >
-              OCR engine
-            </label>
-            <select
-              id="ocr-engine"
-              className="mb-5 min-h-10 w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm"
-              value={engine}
-              onChange={(event) => setEngine(event.target.value)}
-            >
-              {availableEngines.map((availableEngine) => (
-                <option key={availableEngine} value={availableEngine}>
-                  {availableEngine}
-                </option>
-              ))}
-            </select>
-            <div className="flex justify-end gap-2">
-              <Button
-                className="border border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
-                onClick={() => setReprocessOpen(false)}
-              >
-                Cancel
-              </Button>
-              <Button
-                disabled={reprocessMutation.isPending}
-                onClick={() => reprocessMutation.mutate()}
-              >
-                {reprocessMutation.isPending
-                  ? "Queueing..."
-                  : "Start reprocess"}
-              </Button>
-            </div>
-          </section>
-        </div>
+              {reprocessMutation.isPending ? "Queueing..." : "Start reprocess"}
+            </Button>
+          </div>
+        </Dialog>
       )}
 
       {blocker.state === "blocked" && (
-        <div className="fixed inset-0 z-20 flex items-center justify-center bg-slate-950/40 p-4">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="unsaved-title"
-            className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"
-          >
-            <h2 id="unsaved-title" className="mb-2 text-lg font-semibold">
-              Unsaved changes
-            </h2>
-            <p className="mb-5 text-sm text-slate-600">
-              Leave this page and discard your changes?
-            </p>
-            <div className="flex justify-end gap-2">
-              <Button
-                className="border border-slate-300 bg-white text-slate-900 hover:bg-slate-100"
-                onClick={() => blocker.reset?.()}
-              >
-                Stay
-              </Button>
-              <Button
-                className="bg-red-700 hover:bg-red-600"
-                onClick={() => blocker.proceed?.()}
-              >
-                Leave page
-              </Button>
-            </div>
-          </section>
-        </div>
+        <Dialog
+          title="Unsaved changes"
+          description="Leave this page and discard your changes?"
+          onClose={() => blocker.reset?.()}
+        >
+          <div className="flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => blocker.reset?.()}>
+              Stay
+            </Button>
+            <Button variant="danger" onClick={() => blocker.proceed?.()}>
+              Leave page
+            </Button>
+          </div>
+        </Dialog>
       )}
     </div>
   );

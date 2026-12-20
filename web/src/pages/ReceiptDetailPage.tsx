@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { apiRequest, getAccessToken } from "../lib/api";
 import type { Receipt } from "../types/receipt";
-import { Card, ErrorState, LoadingState } from "../components/ui";
+import { ErrorState, LoadingState, Panel } from "../components/ui";
+import { ReceiptStatusBadge } from "../components/ReceiptStatusBadge";
 
 const baseUrl = (import.meta.env.VITE_API_URL as string | undefined) ?? "/api/v1";
 
@@ -46,15 +47,15 @@ export function ReceiptDetailPage() {
   const receipt = query.data;
   return (
     <div>
-      <Link to="/receipts" className="mb-4 inline-block text-sm text-slate-600 underline">Back to receipts</Link>
+      <Link to="/receipts" className="mb-4 inline-block text-sw-sm text-ink-muted underline">Back to receipts</Link>
       <div className="grid gap-4 md:grid-cols-2">
-        <Card className="min-h-96 p-3">
-          {imageUrl ? <img src={imageUrl} alt="Uploaded receipt" className="max-h-[70vh] w-full rounded object-contain" /> : <LoadingState label="Loading image..." />}
-        </Card>
-        <Card className="p-5">
-          <div className="mb-4 flex items-center justify-between"><h1 className="text-lg font-semibold">Receipt details</h1><span className="rounded-full bg-slate-100 px-2 py-1 text-xs">{receipt.status}</span></div>
-          {receipt.rawText ? <pre className="whitespace-pre-wrap break-words rounded-md bg-slate-50 p-4 text-sm">{receipt.rawText}</pre> : <p className="text-sm text-slate-500">No raw text available yet.</p>}
-        </Card>
+        <Panel className="min-h-96 p-3">
+          {imageUrl ? <img src={imageUrl} alt="Uploaded receipt" className="max-h-[70vh] w-full rounded-control object-contain" /> : <LoadingState label="Loading image..." />}
+        </Panel>
+        <Panel className="p-5">
+          <div className="mb-4 flex items-center justify-between"><h1 className="text-sw-lg font-bold">Receipt details</h1><ReceiptStatusBadge status={receipt.status} /></div>
+          {receipt.rawText ? <pre className="whitespace-pre-wrap break-words rounded-control bg-paper p-4 text-sw-sm">{receipt.rawText}</pre> : <p className="text-sw-sm text-ink-muted">No raw text available yet.</p>}
+        </Panel>
       </div>
     </div>
   );

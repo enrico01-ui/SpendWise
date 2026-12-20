@@ -1,38 +1,114 @@
-import { Outlet, useNavigate } from "react-router-dom";
+import { useRef, type MouseEvent } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { LayoutDashboard, LogOut, Receipt, Upload } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { Button } from "./ui";
+import { Button, ButtonLink } from "./ui";
+
+const UPLOAD_PATH = "/receipts#upload";
 
 export function AppShell() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const mainRef = useRef<HTMLElement>(null);
+
   const signOut = async () => {
     await logout();
     navigate("/login", { replace: true });
   };
+
+  const skipToContent = (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    mainRef.current?.focus();
+  };
+
   return (
-    <div className="min-h-screen">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <button className="font-semibold" onClick={() => navigate("/dashboard")}>SpendWise</button>
-          <div className="flex items-center gap-3">
-            <button
-              className="text-sm font-medium text-slate-700 hover:text-slate-950"
-              onClick={() => navigate("/dashboard")}
-            >
-              Dashboard
-            </button>
-            <button
-              className="text-sm font-medium text-slate-700 hover:text-slate-950"
-              onClick={() => navigate("/receipts")}
-            >
-              Receipts
-            </button>
-            <span className="hidden text-sm text-slate-600 sm:inline">{user?.name}</span>
-            <Button className="bg-white text-slate-900 border border-slate-300 hover:bg-slate-100" onClick={signOut}>Log out</Button>
-          </div>
+    <div className="sw-shell">
+      <a href="#main-content" className="sw-skip-link" onClick={skipToContent}>
+        Skip to content
+      </a>
+
+      <aside className="sw-sidebar">
+        <Link to="/dashboard" className="sw-brand">
+          <span className="sw-brand-mark" aria-hidden="true">
+            SW
+          </span>
+          <span>SpendWise</span>
+        </Link>
+        <ButtonLink to={UPLOAD_PATH} fullWidth>
+          <Upload size={18} aria-hidden="true" />
+          Upload
+        </ButtonLink>
+        <nav aria-label="Main">
+          <ul className="sw-nav-list">
+            <li>
+              <NavLink to="/dashboard" className="sw-nav-link">
+                <LayoutDashboard size={18} aria-hidden="true" />
+                Dashboard
+              </NavLink>
+            </li>
+            <li>
+              <NavLink to="/receipts" className="sw-nav-link">
+                <Receipt size={18} aria-hidden="true" />
+                Receipts
+              </NavLink>
+            </li>
+          </ul>
+        </nav>
+        <div className="sw-sidebar__footer">
+          {user?.name && (
+            <p className="m-0 truncate text-sw-sm font-semibold text-ink-muted">
+              {user.name}
+            </p>
+          )}
+          <Button variant="secondary" fullWidth onClick={signOut}>
+            <LogOut size={18} aria-hidden="true" />
+            Log out
+          </Button>
         </div>
-      </header>
-      <main className="mx-auto max-w-5xl p-4"><Outlet /></main>
+      </aside>
+
+      <div className="min-w-0">
+        <header className="sw-mobilebar md:hidden">
+          <Link to="/dashboard" className="sw-brand">
+            <span className="sw-brand-mark" aria-hidden="true">
+              SW
+            </span>
+            <span>SpendWise</span>
+          </Link>
+          <Button variant="ghost" onClick={signOut}>
+            <LogOut size={18} aria-hidden="true" />
+            Log out
+          </Button>
+        </header>
+
+        <main
+          id="main-content"
+          ref={mainRef}
+          tabIndex={-1}
+          className="sw-main"
+        >
+          <div className="mx-auto w-full max-w-5xl">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+
+      <nav aria-label="Main (mobile)" className="sw-tabbar">
+        <NavLink to="/dashboard" className="sw-tab">
+          <LayoutDashboard size={22} aria-hidden="true" />
+          <span>Dashboard</span>
+        </NavLink>
+        <Link to={UPLOAD_PATH} className="sw-tab sw-tab--action">
+          <span className="sw-tab__bubble">
+            <Upload size={22} aria-hidden="true" />
+          </span>
+          <span>Upload</span>
+        </Link>
+        <NavLink to="/receipts" className="sw-tab">
+          <Receipt size={22} aria-hidden="true" />
+          <span>Receipts</span>
+        </NavLink>
+      </nav>
     </div>
   );
 }

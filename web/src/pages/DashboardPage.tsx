@@ -1,26 +1,50 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useId, useState, type ReactNode } from "react";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import {
   ArrowDownRight,
   ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Minus,
+  Upload,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { Button, Card } from "../components/ui";
+import {
+  Button,
+  ButtonLink,
+  EmptyState,
+  ErrorState,
+  Input,
+  Skeleton,
+} from "../components/ui";
 import { CategoryChart, TrendChart } from "../components/AnalyticsCharts";
 import { BudgetsSection } from "../components/BudgetsSection";
+import { ReceiptStatusBadge } from "../components/ReceiptStatusBadge";
 import { apiRequest } from "../lib/api";
-import { formatRupiah } from "../lib/format";
-import type { Category } from "../types/receipt";
+import { categoryColor } from "../lib/categoryColor";
+import { formatDate, formatMonth, formatRupiah } from "../lib/format";
+import type { Category, Receipt } from "../types/receipt";
 import type {
   AnalyticsSummary,
   AnalyticsTrend,
   CategorySpending,
-  TopMerchant,
 } from "../types/analytics";
 import type { BudgetInput, BudgetSummary, SavedBudget } from "../types/budgets";
+
+type ReceiptList = {
+  items: Receipt[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
+const UPLOAD_PATH = "/receipts#upload";
+const UPLOAD_FIRST_LABEL = "Upload your first receipt";
 
 const currentUtcMonth = () => new Date().toISOString().slice(0, 7);
 
@@ -40,7 +64,9 @@ const getMonthRange = (month: string) => {
   };
 };
 
-function DashboardControls({
+/* ---------- Page header ---------- */
+
+function PageHeader({
   month,
   currentMonth,
   onMonthChange,
@@ -50,106 +76,150 @@ function DashboardControls({
   onMonthChange: (month: string) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Your confirmed spending at a glance
-        </p>
+    <header className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="m-0 text-sw-xl font-bold tracking-tight">Dashboard</h1>
+        <ButtonLink to={UPLOAD_PATH}>
+          <Upload size={18} aria-hidden="true" />
+          Upload receipt
+        </ButtonLink>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Button
+          variant="secondary"
           aria-label="Previous month"
-          className="border border-slate-300 bg-white px-3 text-slate-800 hover:bg-slate-100"
           onClick={() => onMonthChange(shiftMonth(month, -1))}
         >
-          <ChevronLeft size={18} />
+          <ChevronLeft size={18} aria-hidden="true" />
         </Button>
         <label className="sr-only" htmlFor="dashboard-month">
           Select month
         </label>
-        <input
+        <Input
           id="dashboard-month"
-          aria-label="Select month"
           type="month"
           value={month}
           onChange={(event) => {
             if (event.currentTarget.value) onMonthChange(event.currentTarget.value);
           }}
-          className="min-h-10 rounded-md border border-slate-300 bg-white px-3 text-sm"
+          className="w-auto min-w-0 flex-1 sm:flex-none"
         />
         <Button
+          variant="secondary"
           aria-label="Next month"
           disabled={month >= currentMonth}
-          className="border border-slate-300 bg-white px-3 text-slate-800 hover:bg-slate-100"
           onClick={() => onMonthChange(shiftMonth(month, 1))}
         >
-          <ChevronRight size={18} />
+          <ChevronRight size={18} aria-hidden="true" />
         </Button>
         <Button
+          variant="ghost"
           disabled={month === currentMonth}
-          className="border border-slate-300 bg-white text-slate-800 hover:bg-slate-100"
           onClick={() => onMonthChange(currentMonth)}
         >
-          Current
+          Current month
         </Button>
       </div>
-    </div>
+    </header>
   );
 }
 
-function DashboardSkeleton() {
-  return (
-    <div aria-label="Loading dashboard" aria-busy="true" className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {Array.from({ length: 4 }, (_, index) => (
-          <Card key={index} className="h-28 animate-pulse bg-slate-100 p-4">
-            <div className="h-3 w-24 rounded bg-slate-200" />
-            <div className="mt-5 h-6 w-32 rounded bg-slate-200" />
-          </Card>
-        ))}
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        {Array.from({ length: 2 }, (_, index) => (
-          <Card key={index} className="h-80 animate-pulse bg-slate-100 p-4">
-            <div className="h-full" />
-          </Card>
-        ))}
-      </div>
-      <Card className="h-56 animate-pulse bg-slate-100 p-4">
-        <div className="h-full" />
-      </Card>
-    </div>
-  );
-}
+/* ---------- Shared section plumbing ---------- */
 
-function SummaryCard({
-  label,
-  value,
-  detail,
+function Section({
+  title,
+  subtitle,
+  action,
+  children,
 }: {
-  label: string;
-  value: string;
-  detail?: React.ReactNode;
+  title: string;
+  subtitle?: string;
+  action?: ReactNode;
+  children: ReactNode;
 }) {
+  const headingId = useId();
   return (
-    <Card className="p-4">
-      <p className="text-sm text-slate-500">{label}</p>
-      <p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p>
-      {detail && <div className="mt-2 text-xs text-slate-500">{detail}</div>}
-    </Card>
+    <section
+      aria-labelledby={headingId}
+      className="min-w-0 border-t border-line pt-6"
+    >
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 id={headingId} className="m-0 text-sw-lg font-bold">
+            {title}
+          </h2>
+          {subtitle && (
+            <p className="m-0 text-sw-sm text-ink-muted">{subtitle}</p>
+          )}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
   );
 }
+
+/** Loading skeleton, error state with retry, optional empty state, or data. */
+function QueryBoundary<T>({
+  query,
+  label,
+  skeleton,
+  isEmpty,
+  empty,
+  children,
+}: {
+  query: UseQueryResult<T, Error>;
+  label: string;
+  skeleton: ReactNode;
+  isEmpty?: (data: T) => boolean;
+  empty?: ReactNode;
+  children: (data: T) => ReactNode;
+}) {
+  if (query.isPending) {
+    return (
+      <div role="status" aria-busy="true">
+        <span className="sr-only">Loading {label}</span>
+        {skeleton}
+      </div>
+    );
+  }
+  if (query.isError) {
+    return (
+      <ErrorState
+        message={`Could not load ${label}. Please try again.`}
+        action={
+          <Button
+            variant="secondary"
+            aria-label={`Retry loading ${label}`}
+            disabled={query.isFetching}
+            onClick={() => void query.refetch()}
+          >
+            {query.isFetching ? "Retrying..." : "Retry"}
+          </Button>
+        }
+      />
+    );
+  }
+  const data = query.data as T;
+  if (isEmpty?.(data)) return <>{empty}</>;
+  return <>{children(data)}</>;
+}
+
+const uploadAction = (
+  <ButtonLink to={UPLOAD_PATH}>{UPLOAD_FIRST_LABEL}</ButtonLink>
+);
+
+/* ---------- Month total ---------- */
 
 function ChangeIndicator({ summary }: { summary: AnalyticsSummary }) {
   const { amount, percentage } = summary.change;
   const positive = amount > 0;
   const negative = amount < 0;
   const color = positive
-    ? "text-rose-700"
+    ? "text-danger"
     : negative
-      ? "text-emerald-700"
-      : "text-slate-500";
+      ? "text-success"
+      : "text-ink-muted";
   const Icon = positive ? ArrowUpRight : negative ? ArrowDownRight : Minus;
   const description = positive
     ? "Up versus previous month"
@@ -158,163 +228,268 @@ function ChangeIndicator({ summary }: { summary: AnalyticsSummary }) {
       : "No change versus previous month";
 
   return (
-    <div className={`flex items-center gap-1 ${color}`} aria-label={description}>
-      <Icon aria-hidden="true" size={15} />
-      <span>{formatRupiah(Math.abs(amount))}</span>
+    <p className={`m-0 flex flex-wrap items-center gap-x-1 text-sw-sm font-semibold ${color}`}>
+      <Icon aria-hidden="true" size={16} />
+      <span className="sr-only">{description}: </span>
+      <span className="sw-money">{formatRupiah(Math.abs(amount))}</span>
       {percentage === null ? (
-        <span className="text-slate-500">· no previous-month comparison</span>
+        <span className="font-normal text-ink-muted">
+          · no previous-month comparison
+        </span>
       ) : (
-        <span>
+        <span className="sw-money">
           · {percentage > 0 ? "+" : ""}
           {percentage}% vs previous month
         </span>
       )}
-    </div>
+    </p>
   );
 }
 
-function DashboardError({ onRetry }: { onRetry: () => void }) {
+function MonthTotal({
+  month,
+  query,
+}: {
+  month: string;
+  query: UseQueryResult<AnalyticsSummary, Error>;
+}) {
   return (
-    <Card className="p-8 text-center">
-      <p role="alert" className="text-sm text-red-700">
-        Could not load dashboard analytics. Please try again.
-      </p>
-      <Button className="mt-4" onClick={onRetry}>
-        Retry
-      </Button>
-    </Card>
+    <QueryBoundary
+      query={query}
+      label="the month total"
+      skeleton={
+        <div className="space-y-3">
+          <Skeleton className="h-4 w-48" />
+          <Skeleton className="h-10 w-3/4 max-w-sm" />
+          <Skeleton className="h-4 w-64" />
+        </div>
+      }
+    >
+      {(summary) => (
+        <section className="space-y-2" aria-label="Month total">
+          <h2 className="m-0 text-sw-sm font-semibold text-ink-muted">
+            Total spending · {formatMonth(month)}
+          </h2>
+          <p className="sw-hero-amount sw-money">
+            {formatRupiah(summary.totalAmount)}
+          </p>
+          <ChangeIndicator summary={summary} />
+          <p className="m-0 text-sw-sm text-ink-muted">
+            {summary.receiptCount.toLocaleString("id-ID")} confirmed{" "}
+            {summary.receiptCount === 1 ? "receipt" : "receipts"} ·{" "}
+            <span className="sw-money">
+              {formatRupiah(summary.averageAmount)}
+            </span>{" "}
+            average per receipt
+          </p>
+        </section>
+      )}
+    </QueryBoundary>
   );
 }
 
-function DashboardEmptyState() {
-  return (
-    <Card className="p-8 text-center">
-      <h2 className="text-lg font-semibold">Nothing to analyze yet</h2>
-      <p className="mt-2 text-sm text-slate-500">
-        No confirmed receipts for this month.
-      </p>
-      <Link
-        to="/receipts"
-        className="mt-4 inline-flex min-h-10 items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700"
-      >
-        Upload a receipt
-      </Link>
-    </Card>
-  );
-}
+/* ---------- Category breakdown ---------- */
 
-function DashboardData({
-  summary,
-  trend,
-  categories,
-  merchants,
+function CategoryList({
+  data,
   onCategoryClick,
 }: {
-  summary: AnalyticsSummary;
-  trend: AnalyticsTrend;
-  categories: CategorySpending[];
-  merchants: TopMerchant[];
+  data: CategorySpending[];
+  onCategoryClick: (categoryId: number) => void;
+}) {
+  const total = data.reduce((sum, category) => sum + category.totalAmount, 0);
+  return (
+    <ul className="m-0 mt-4 list-none divide-y divide-line p-0">
+      {data.map((category) => {
+        const name = category.categoryName ?? "Uncategorized";
+        const share =
+          total > 0 ? Math.round((category.totalAmount / total) * 100) : 0;
+        const content = (
+          <>
+            <span
+              className="sw-swatch"
+              aria-hidden="true"
+              style={{ background: categoryColor(category.categoryId) }}
+            />
+            <span className="min-w-0 flex-1 truncate font-semibold">{name}</span>
+            <span className="sw-money text-ink-muted">{share}%</span>
+            <span className="sw-money w-28 text-right font-semibold">
+              {formatRupiah(category.totalAmount)}
+            </span>
+          </>
+        );
+        const { categoryId } = category;
+        return (
+          <li key={categoryId ?? "uncategorized"}>
+            {categoryId === null ? (
+              <div className="sw-cat-row">{content}</div>
+            ) : (
+              <button
+                type="button"
+                className="sw-cat-row sw-cat-row--action"
+                onClick={() => onCategoryClick(categoryId)}
+              >
+                {content}
+                <span className="sr-only"> — view receipts</span>
+              </button>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function CategorySection({
+  query,
+  onCategoryClick,
+}: {
+  query: UseQueryResult<CategorySpending[], Error>;
   onCategoryClick: (categoryId: number) => void;
 }) {
   return (
-    <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <SummaryCard
-          label="Total spending"
-          value={formatRupiah(summary.totalAmount)}
-        />
-        <SummaryCard
-          label="Confirmed receipts"
-          value={summary.receiptCount.toLocaleString("id-ID")}
-        />
-        <SummaryCard
-          label="Average per receipt"
-          value={formatRupiah(summary.averageAmount)}
-        />
-        <SummaryCard
-          label="Change vs previous month"
-          value={formatRupiah(summary.change.amount)}
-          detail={<ChangeIndicator summary={summary} />}
-        />
-      </div>
-
-      {summary.receiptCount === 0 ? (
-        <DashboardEmptyState />
-      ) : (
-        <>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card className="min-w-0 p-4">
-              <h2 className="font-semibold">Spending trend</h2>
-              <p className="mb-3 text-sm text-slate-500">Weekly totals</p>
-              <TrendChart granularity={trend.granularity} data={trend.periods} />
-            </Card>
-            <Card className="min-w-0 p-4">
-              <h2 className="font-semibold">Spending by category</h2>
-              <p className="mb-3 text-sm text-slate-500">
-                Select a category to view its receipts for this month.
-              </p>
-              {categories.length > 0 ? (
-                <CategoryChart
-                  data={categories}
-                  onCategoryClick={onCategoryClick}
-                />
-              ) : (
-                <p className="py-12 text-center text-sm text-slate-500">
-                  No category totals for this month.
-                </p>
-              )}
-            </Card>
+    <Section
+      title="Spending by category"
+      subtitle="Select a category to view its receipts for this month."
+    >
+      <QueryBoundary
+        query={query}
+        label="spending by category"
+        skeleton={
+          <div className="space-y-3">
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-4/5" />
           </div>
-
-          <Card className="overflow-hidden">
-            <div className="border-b border-slate-200 p-4">
-              <h2 className="font-semibold">Top merchants</h2>
-            </div>
-            {merchants.length === 0 ? (
-              <p className="p-4 text-sm text-slate-500">
-                No merchant totals for this month.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[28rem] text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3 font-medium">Merchant</th>
-                      <th className="px-4 py-3 text-right font-medium">
-                        Spending
-                      </th>
-                      <th className="px-4 py-3 text-right font-medium">
-                        Receipts
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {merchants.map((merchant) => (
-                      <tr
-                        key={merchant.merchantName}
-                        className="border-t border-slate-100"
-                      >
-                        <td className="px-4 py-3 font-medium">
-                          {merchant.merchantName}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          {formatRupiah(merchant.totalAmount)}
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums">
-                          {merchant.receiptCount.toLocaleString("id-ID")}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-        </>
-      )}
-    </div>
+        }
+        isEmpty={(data) => data.length === 0}
+        empty={
+          <EmptyState
+            level={3}
+            title="No category spending yet"
+            description="No category totals for this month."
+            action={uploadAction}
+          />
+        }
+      >
+        {(data) => (
+          <>
+            <CategoryChart data={data} onCategoryClick={onCategoryClick} />
+            <CategoryList data={data} onCategoryClick={onCategoryClick} />
+          </>
+        )}
+      </QueryBoundary>
+    </Section>
   );
 }
+
+/* ---------- Trend ---------- */
+
+function TrendSection({
+  query,
+}: {
+  query: UseQueryResult<AnalyticsTrend, Error>;
+}) {
+  return (
+    <Section title="Spending trend" subtitle="Weekly totals">
+      <QueryBoundary
+        query={query}
+        label="the spending trend"
+        skeleton={<Skeleton className="h-64 w-full" />}
+        isEmpty={(data) =>
+          (data.periods ?? []).length === 0 ||
+          data.periods.every((period) => period.totalAmount === 0)
+        }
+        empty={
+          <EmptyState
+            level={3}
+            title="No trend to show yet"
+            description="No spending recorded for this period."
+            action={uploadAction}
+          />
+        }
+      >
+        {(data) => (
+          <TrendChart granularity={data.granularity} data={data.periods} />
+        )}
+      </QueryBoundary>
+    </Section>
+  );
+}
+
+/* ---------- Latest receipts ---------- */
+
+function LatestReceiptsSection({
+  query,
+  range,
+}: {
+  query: UseQueryResult<ReceiptList, Error>;
+  range: { from: string; to: string };
+}) {
+  const viewAllParams = new URLSearchParams(range).toString();
+  return (
+    <Section
+      title="Latest receipts"
+      action={
+        <ButtonLink variant="ghost" to={`/receipts?${viewAllParams}`}>
+          View all receipts
+        </ButtonLink>
+      }
+    >
+      <QueryBoundary
+        query={query}
+        label="the latest receipts"
+        skeleton={
+          <div className="space-y-3">
+            {[0, 1, 2].map((row) => (
+              <Skeleton key={row} className="h-12 w-full" />
+            ))}
+          </div>
+        }
+        isEmpty={(data) => (data?.items ?? []).length === 0}
+        empty={
+          <EmptyState
+            level={3}
+            title="No receipts yet"
+            description="No receipts in this month yet."
+            action={uploadAction}
+          />
+        }
+      >
+        {(data) => (
+          <ul className="m-0 list-none divide-y divide-line p-0">
+            {data.items.map((receipt) => (
+              <li key={receipt.id}>
+                <Link to={`/receipts/${receipt.id}`} className="sw-row-link">
+                  <span className="min-w-0">
+                    <span className="block truncate font-semibold">
+                      {receipt.merchantName ?? "Processing receipt"}
+                    </span>
+                    <span className="block text-sw-sm text-ink-muted">
+                      {formatDate(
+                        receipt.purchaseDate ?? new Date(receipt.createdAt),
+                      )}
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    <span className="sw-money font-semibold">
+                      {typeof receipt.totalAmount === "number"
+                        ? formatRupiah(receipt.totalAmount)
+                        : "—"}
+                    </span>
+                    <ReceiptStatusBadge status={receipt.status} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </QueryBoundary>
+    </Section>
+  );
+}
+
+/* ---------- Page ---------- */
 
 export function DashboardPage() {
   const [month, setMonth] = useState(currentUtcMonth);
@@ -326,7 +501,8 @@ export function DashboardPage() {
 
   const summaryQuery = useQuery({
     queryKey: ["analytics", "summary", month],
-    queryFn: () => apiRequest<AnalyticsSummary>(`/analytics/summary?month=${month}`),
+    queryFn: () =>
+      apiRequest<AnalyticsSummary>(`/analytics/summary?month=${month}`),
   });
   const categoryQuery = useQuery({
     queryKey: ["analytics", "by-category", month],
@@ -336,13 +512,12 @@ export function DashboardPage() {
   const trendQuery = useQuery({
     queryKey: ["analytics", "trend", month],
     queryFn: () =>
-      apiRequest<AnalyticsTrend>(
-        `/analytics/trend?granularity=week&${params}`,
-      ),
+      apiRequest<AnalyticsTrend>(`/analytics/trend?granularity=week&${params}`),
   });
-  const merchantsQuery = useQuery({
-    queryKey: ["analytics", "top-merchants", month],
-    queryFn: () => apiRequest<TopMerchant[]>(`/analytics/top-merchants?${params}`),
+  const latestQuery = useQuery({
+    queryKey: ["receipts", "latest", month],
+    queryFn: () =>
+      apiRequest<ReceiptList>(`/receipts?${params}&page=1&pageSize=5`),
   });
   const budgetsQuery = useQuery({
     queryKey: ["budgets", month],
@@ -363,15 +538,6 @@ export function DashboardPage() {
       queryClient.invalidateQueries({ queryKey: ["budgets", month] }),
   });
 
-  const queries = [
-    summaryQuery,
-    categoryQuery,
-    trendQuery,
-    merchantsQuery,
-  ];
-  const retry = () => {
-    void Promise.all(queries.map((query) => query.refetch()));
-  };
   const onCategoryClick = (categoryId: number) => {
     const receiptParams = new URLSearchParams({
       categoryId: String(categoryId),
@@ -380,36 +546,61 @@ export function DashboardPage() {
     navigate(`/receipts?${receiptParams.toString()}`);
   };
 
-  let content: React.ReactNode;
-  if (
-    summaryQuery.isSuccess &&
-    categoryQuery.isSuccess &&
-    trendQuery.isSuccess &&
-    merchantsQuery.isSuccess
-  ) {
-    content = (
-      <DashboardData
-        summary={summaryQuery.data}
-        categories={categoryQuery.data}
-        trend={trendQuery.data}
-        merchants={merchantsQuery.data}
-        onCategoryClick={onCategoryClick}
-      />
+  // A month with no confirmed receipts and no receipts at all gets one empty
+  // state instead of three identical ones.
+  const summaryIsZero =
+    summaryQuery.isSuccess && summaryQuery.data.receiptCount === 0;
+  const latestIsEmpty =
+    latestQuery.isSuccess && (latestQuery.data?.items ?? []).length === 0;
+  const monthIsEmpty = summaryIsZero && latestIsEmpty;
+  const waitingForLatest = summaryIsZero && latestQuery.isPending;
+
+  let analytics: ReactNode;
+  if (monthIsEmpty) {
+    analytics = (
+      <section className="border-t border-line pt-6">
+        <EmptyState
+          title="No receipts this month yet"
+          description="No confirmed receipts for this month."
+          action={uploadAction}
+        />
+      </section>
     );
-  } else if (queries.some((query) => query.isError)) {
-    content = <DashboardError onRetry={retry} />;
+  } else if (waitingForLatest) {
+    analytics = (
+      <div
+        role="status"
+        aria-busy="true"
+        className="space-y-4 border-t border-line pt-6"
+      >
+        <span className="sr-only">Loading spending breakdown</span>
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
   } else {
-    content = <DashboardSkeleton />;
+    analytics = (
+      <div className="grid gap-8 lg:grid-cols-2">
+        <CategorySection
+          query={categoryQuery}
+          onCategoryClick={onCategoryClick}
+        />
+        <TrendSection query={trendQuery} />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-5">
-      <DashboardControls
-        month={month}
-        currentMonth={currentMonth}
-        onMonthChange={setMonth}
-      />
-      {content}
+    <div className="space-y-8">
+      <div className="space-y-6">
+        <PageHeader
+          month={month}
+          currentMonth={currentMonth}
+          onMonthChange={setMonth}
+        />
+        <MonthTotal month={month} query={summaryQuery} />
+      </div>
+      {analytics}
       <BudgetsSection
         month={month}
         budgets={budgetsQuery.data ?? []}
@@ -431,6 +622,9 @@ export function DashboardPage() {
           ]);
         }}
       />
+      {!monthIsEmpty && (
+        <LatestReceiptsSection query={latestQuery} range={range} />
+      )}
     </div>
   );
 }
