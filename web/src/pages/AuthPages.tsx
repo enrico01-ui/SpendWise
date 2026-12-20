@@ -7,7 +7,7 @@ import {
   Field,
   Panel,
   Skeleton,
-} from "../components/ui/index";
+} from "../components/ui";
 
 function AuthPage({ register = false }: { register?: boolean }) {
   const { user, isLoading, login, register: registerUser } = useAuth();

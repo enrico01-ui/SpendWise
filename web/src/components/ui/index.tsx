@@ -3,10 +3,12 @@ import {
   useId,
   useRef,
   type ButtonHTMLAttributes,
+  type ComponentProps,
   type HTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
 } from "react";
+import { Link, type LinkProps } from "react-router-dom";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
@@ -26,6 +28,48 @@ export function Button({
     <button
       type={type}
       className={`sw-button sw-button--${variant}${fullWidth ? " sw-button--full" : ""}${className ? ` ${className}` : ""}`}
+      {...props}
+    />
+  );
+}
+
+type ButtonLinkProps = LinkProps & {
+  variant?: ButtonVariant;
+  fullWidth?: boolean;
+};
+
+/** A router link that looks like a Button (for navigation actions). */
+export function ButtonLink({
+  className = "",
+  fullWidth = false,
+  variant = "primary",
+  ...props
+}: ButtonLinkProps) {
+  return (
+    <Link
+      className={`sw-button sw-button--${variant}${fullWidth ? " sw-button--full" : ""}${className ? ` ${className}` : ""}`}
+      {...props}
+    />
+  );
+}
+
+/** Bare text input without a label, for tables and compact forms. */
+export function Input({ className = "", ...props }: ComponentProps<"input">) {
+  return (
+    <input
+      className={`sw-field__input${className ? ` ${className}` : ""}`}
+      {...props}
+    />
+  );
+}
+
+export function Select({
+  className = "",
+  ...props
+}: ComponentProps<"select">) {
+  return (
+    <select
+      className={`sw-field__input${className ? ` ${className}` : ""}`}
       {...props}
     />
   );
@@ -120,20 +164,34 @@ export function Skeleton({ className = "", ...props }: SkeletonProps) {
   );
 }
 
+export function LoadingState({ label = "Loading..." }: { label?: string }) {
+  return (
+    <div role="status" className="sw-loading">
+      <Skeleton style={{ height: 16, width: "60%" }} />
+      <Skeleton style={{ height: 16, width: "40%" }} />
+      <span className="sr-only">{label}</span>
+    </div>
+  );
+}
+
 type EmptyStateProps = {
   title: string;
   description?: string;
   action?: ReactNode;
+  /** Heading level; use 3 when the state sits under a section's h2. */
+  level?: 2 | 3;
 };
 
 export function EmptyState({
   action,
   description,
+  level = 2,
   title,
 }: EmptyStateProps) {
+  const Heading = level === 3 ? "h3" : "h2";
   return (
     <section className="sw-empty-state">
-      <h2 className="sw-empty-state__title">{title}</h2>
+      <Heading className="sw-empty-state__title">{title}</Heading>
       {description && (
         <p className="sw-empty-state__description">{description}</p>
       )}

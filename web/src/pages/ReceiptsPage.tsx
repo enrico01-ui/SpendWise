@@ -1,14 +1,21 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import {
   keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiRequest, apiRequestBlob, getAccessToken } from "../lib/api";
 import type { Receipt, ReceiptStatus } from "../types/receipt";
-import { Button, Card, ErrorState, LoadingState } from "../components/ui";
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Panel,
+} from "../components/ui";
+import { ReceiptStatusBadge } from "../components/ReceiptStatusBadge";
 
 type ReceiptList = {
   items: Receipt[];
@@ -31,14 +38,24 @@ export const getReceiptRefetchInterval = (items: Receipt[] | undefined) =>
 
 export function ReceiptsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const inputRef = useRef<HTMLInputElement>(null);
+  const dropzoneRef = useRef<HTMLButtonElement>(null);
   const [page, setPage] = useState(1);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [fileError, setFileError] = useState("");
   const [progress, setProgress] = useState(0);
+
+  // The shell's "Upload" action links to /receipts#upload: bring the upload
+  // area into view and focus it.
+  useEffect(() => {
+    if (location.hash !== "#upload") return;
+    dropzoneRef.current?.scrollIntoView?.({ block: "center" });
+    dropzoneRef.current?.focus();
+  }, [location.hash]);
 
   const filters = new URLSearchParams();
   for (const key of ["categoryId", "from", "to"]) {
@@ -126,7 +143,7 @@ export function ReceiptsPage() {
     setFile(selected);
     setPreview(URL.createObjectURL(selected));
   };
-  const drop = (event: DragEvent<HTMLDivElement>) => {
+  const drop = (event: DragEvent<HTMLButtonElement>) => {
     event.preventDefault();
     selectFile(event.dataTransfer.files[0]);
   };
@@ -137,40 +154,51 @@ export function ReceiptsPage() {
     : 1;
   return (
     <div className="space-y-6">
-      <Card className="p-4">
-        <h1 className="mb-3 text-lg font-semibold">Upload receipt</h1>
-        <div
+      <Panel id="upload" className="p-4">
+        <h1 className="mb-3 text-sw-lg font-bold">Upload receipt</h1>
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/jpeg,image/png"
+          className="hidden"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(e) => selectFile(e.target.files?.[0])}
+        />
+        <button
+          ref={dropzoneRef}
+          type="button"
           onDragOver={(e) => e.preventDefault()}
           onDrop={drop}
           onClick={() => inputRef.current?.click()}
-          className="cursor-pointer rounded-lg border-2 border-dashed border-slate-300 p-6 text-center text-sm text-slate-600"
+          className="sw-dropzone"
         >
-          <input
-            ref={inputRef}
-            type="file"
-            accept="image/jpeg,image/png"
-            className="hidden"
-            onChange={(e) => selectFile(e.target.files?.[0])}
-          />
           {preview ? (
             <img
               src={preview}
               alt="Receipt preview"
-              className="mx-auto max-h-64 max-w-full rounded object-contain"
+              className="mx-auto max-h-64 max-w-full rounded-control object-contain"
             />
           ) : (
             "Drag a JPG or PNG here, or click to choose"
           )}
-        </div>
+        </button>
         {fileError && (
           <div className="mt-3">
             <ErrorState message={fileError} />
           </div>
         )}
         {progress > 0 && (
-          <div className="mt-3 h-2 overflow-hidden rounded bg-slate-100">
+          <div
+            role="progressbar"
+            aria-label="Upload progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+            className="mt-3 h-2 overflow-hidden rounded-full bg-line"
+          >
             <div
-              className="h-full bg-slate-900"
+              className="h-full bg-accent"
               style={{ width: `${progress}%` }}
             />
           </div>
@@ -195,12 +223,13 @@ export function ReceiptsPage() {
             {mutation.isPending ? `Uploading ${progress}%` : "Upload"}
           </Button>
         )}
-      </Card>
+      </Panel>
 
       <div>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-xl font-semibold">Receipts</h1>
+          <h1 className="text-sw-lg font-bold">Receipts</h1>
           <Button
+            variant="secondary"
             disabled={exportMutation.isPending}
             onClick={() => exportMutation.mutate()}
           >
@@ -220,7 +249,7 @@ export function ReceiptsPage() {
             />
           </div>
         )}
-        {query.isPending && <LoadingState />}
+        {query.isPending && <LoadingState label="Loading receipts..." />}
         {query.isError && (
           <ErrorState
             message={
@@ -228,58 +257,75 @@ export function ReceiptsPage() {
                 ? query.error.message
                 : "Could not load receipts"
             }
+            action={
+              <Button variant="secondary" onClick={() => void query.refetch()}>
+                Retry
+              </Button>
+            }
           />
         )}
         {data && data.items.length === 0 && (
-          <Card className="p-8 text-center text-sm text-slate-500">
-            No receipts yet.
-          </Card>
+          <EmptyState
+            title="No receipts yet."
+            description="Upload a JPG or PNG photo of a receipt to get started."
+            action={
+              <Button onClick={() => inputRef.current?.click()}>
+                Upload your first receipt
+              </Button>
+            }
+          />
         )}
         {data && data.items.length > 0 && (
           <div className="grid gap-3">
             {data.items.map((receipt) => (
-              <Card
+              <Panel
                 key={receipt.id}
-                className="flex items-center justify-between gap-3 p-4 hover:border-slate-400"
+                className="flex items-center justify-between gap-3 p-4 hover:border-line-strong"
               >
                 <button
                   onClick={() => navigate(`/receipts/${receipt.id}`)}
-                  className="flex-1 text-left"
+                  className="min-w-0 flex-1 rounded-control text-left"
                 >
                   <div>
-                    <div className="font-medium">
+                    <div className="truncate font-semibold">
                       {receipt.merchantName ?? "Processing receipt"}
                     </div>
-                    <div className="text-sm text-slate-500">
+                    <div className="text-sw-sm text-ink-muted">
                       {receipt.purchaseDate
                         ? new Date(receipt.purchaseDate).toLocaleDateString()
                         : new Date(receipt.createdAt).toLocaleDateString()}
                     </div>
                   </div>
                 </button>
-                <div className="flex items-center gap-3">
-                  <StatusBadge status={receipt.status} />
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+                  <ReceiptStatusBadge status={receipt.status} />
                   {receipt.status === "NEEDS_REVIEW" && (
                     <Button
+                      variant="secondary"
                       onClick={() => navigate(`/receipts/${receipt.id}/review`)}
                     >
                       Review
                     </Button>
                   )}
                 </div>
-              </Card>
+              </Panel>
             ))}
           </div>
         )}
         {data && pageCount > 1 && (
           <div className="mt-4 flex items-center justify-between">
-            <Button disabled={page === 1} onClick={() => setPage((v) => v - 1)}>
+            <Button
+              variant="secondary"
+              disabled={page === 1}
+              onClick={() => setPage((v) => v - 1)}
+            >
               Previous
             </Button>
-            <span className="text-sm">
+            <span className="text-sw-sm">
               Page {page} of {pageCount}
             </span>
             <Button
+              variant="secondary"
               disabled={page >= pageCount}
               onClick={() => setPage((v) => v + 1)}
             >
@@ -289,22 +335,5 @@ export function ReceiptsPage() {
         )}
       </div>
     </div>
-  );
-}
-
-function StatusBadge({ status }: { status: ReceiptStatus }) {
-  const colors: Record<ReceiptStatus, string> = {
-    UPLOADED: "bg-blue-100 text-blue-800",
-    PROCESSING: "bg-amber-100 text-amber-800",
-    NEEDS_REVIEW: "bg-purple-100 text-purple-800",
-    CONFIRMED: "bg-green-100 text-green-800",
-    FAILED: "bg-red-100 text-red-800",
-  };
-  return (
-    <span
-      className={`rounded-full px-2.5 py-1 text-xs font-medium ${colors[status]}`}
-    >
-      {status.replace("_", " ")}
-    </span>
   );
 }

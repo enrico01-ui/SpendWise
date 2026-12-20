@@ -85,8 +85,82 @@ describe("dashboard", () => {
       expect.stringMatching(/^\/budgets\?month=\d{4}-\d{2}$/),
     );
     expect(api.apiRequest).toHaveBeenCalledWith("/categories");
-    await user.click(await screen.findByRole("link", { name: "Upload a receipt" }));
+    await user.click(
+      await screen.findByRole("link", { name: "Upload your first receipt" }),
+    );
     expect(await screen.findByText("Receipt upload page")).toBeInTheDocument();
+  });
+
+  it("shows the month total as the headline with the change versus last month", async () => {
+    api.apiRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/analytics/summary")) {
+        return Promise.resolve({
+          month: "2026-12",
+          totalAmount: 1250000,
+          receiptCount: 3,
+          averageAmount: 416667,
+          change: { amount: 150000, percentage: 13.6 },
+        });
+      }
+      if (path.startsWith("/analytics/trend")) {
+        return Promise.resolve({ granularity: "week", periods: [] });
+      }
+      return Promise.resolve([]);
+    });
+
+    renderDashboard();
+
+    expect(await screen.findByText("Rp 1.250.000")).toBeInTheDocument();
+    expect(screen.getByText("Rp 150.000")).toBeInTheDocument();
+    expect(screen.getByText(/\+13\.6% vs previous month/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Upload receipt" }),
+    ).toHaveAttribute("href", "/receipts#upload");
+  });
+
+  it("lets a failed section be retried without reloading the page", async () => {
+    const user = userEvent.setup();
+    let categoryCalls = 0;
+    api.apiRequest.mockImplementation((path: string) => {
+      if (path.startsWith("/analytics/summary")) {
+        return Promise.resolve({
+          month: "2026-12",
+          totalAmount: 1000,
+          receiptCount: 1,
+          averageAmount: 1000,
+          change: { amount: 0, percentage: null },
+        });
+      }
+      if (path.startsWith("/analytics/by-category")) {
+        categoryCalls += 1;
+        return categoryCalls === 1
+          ? Promise.reject(new Error("boom"))
+          : Promise.resolve([
+              {
+                categoryId: 7,
+                categoryName: "Groceries",
+                totalAmount: 1000,
+                receiptCount: 1,
+              },
+            ]);
+      }
+      if (path.startsWith("/analytics/trend")) {
+        return Promise.resolve({ granularity: "week", periods: [] });
+      }
+      return Promise.resolve([]);
+    });
+
+    renderDashboard();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Retry loading spending by category",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("button", { name: /Groceries/ }),
+    ).toBeInTheDocument();
   });
 
   it("renders line and category charts with one data point", async () => {

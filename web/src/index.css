@@ -1,6 +1,5 @@
 @tailwind base;
 @tailwind components;
-@tailwind utilities;
 
 @font-face {
   font-family: "Plus Jakarta Sans";
@@ -30,9 +29,24 @@
   --sw-line: #e2e5eb;
   --sw-border-strong: #858ea0;
   --sw-accent: #3347d6;
+  --sw-accent-strong: #2639bf;
+  --sw-accent-tint: #eef0ff;
   --sw-success: #1f7a4f;
   --sw-warning: #b7791f;
   --sw-danger: #c2362f;
+  --sw-danger-strong: #a72b25;
+
+  /* One fixed color per category (picked by category id, see
+     lib/categoryColor.ts). Every color is at least 3:1 on white. */
+  --sw-cat-1: #3347d6;
+  --sw-cat-2: #0e7490;
+  --sw-cat-3: #1f7a4f;
+  --sw-cat-4: #b7791f;
+  --sw-cat-5: #c2410c;
+  --sw-cat-6: #7c3aed;
+  --sw-cat-7: #be185d;
+  --sw-cat-8: #6b7a1f;
+  --sw-cat-other: #5b6475;
 
   --sw-space-1: 4px;
   --sw-space-2: 8px;
@@ -57,9 +71,9 @@
 
   --sw-font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
 
-  font-family: system-ui, sans-serif;
-  color: #0f172a;
-  background: #f8fafc;
+  font-family: var(--sw-font-sans);
+  color: var(--sw-ink);
+  background: var(--sw-paper);
 }
 
 * {
@@ -69,17 +83,32 @@
 body {
   margin: 0;
   min-width: 320px;
+  background: var(--sw-paper);
+  color: var(--sw-ink);
 }
 
 button,
-input {
+input,
+select {
   font: inherit;
+}
+
+/* Visible keyboard focus everywhere (3:1 against both paper and surface). */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--sw-accent);
+  outline-offset: 2px;
 }
 
 .sw-money,
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+.sw-money {
+  white-space: nowrap;
+}
+
+/* ---------- Auth ---------- */
 
 .auth-page {
   display: grid;
@@ -108,10 +137,12 @@ input {
   letter-spacing: -0.02em;
 }
 
-.auth-brand-mark {
+.auth-brand-mark,
+.sw-brand-mark {
   display: grid;
   width: 36px;
   height: 36px;
+  flex: none;
   place-items: center;
   border-radius: var(--sw-radius-control);
   background: var(--sw-accent);
@@ -124,11 +155,12 @@ input {
   border: 1px solid var(--sw-line);
   border-radius: var(--sw-radius-panel);
   background: var(--sw-surface);
-  box-shadow: 0 12px 32px rgb(22 32 51 / 7%);
+  box-shadow: 0 1px 2px rgb(22 32 51 / 6%);
 }
 
 .auth-panel {
   padding: var(--sw-space-6);
+  box-shadow: 0 12px 32px rgb(22 32 51 / 7%);
 }
 
 .auth-title {
@@ -157,6 +189,13 @@ input {
   border-radius: var(--sw-radius-control);
 }
 
+.auth-switch {
+  margin: var(--sw-space-4) 0 0;
+  text-align: center;
+}
+
+/* ---------- Form controls ---------- */
+
 .sw-field {
   display: grid;
   gap: var(--sw-space-2);
@@ -182,16 +221,14 @@ input {
   opacity: 1;
 }
 
-.sw-field__input:focus-visible,
-.sw-button:focus-visible,
-.sw-dialog__close:focus-visible,
-.sw-dialog :focus-visible {
-  outline: 3px solid var(--sw-accent);
-  outline-offset: 2px;
-}
-
 .sw-field__input[aria-invalid="true"] {
   border-color: var(--sw-danger);
+}
+
+/* OCR low-confidence highlight (review page): Tailwind's amber-500 border is
+   only 2.1:1 on white, so the border color is raised to the warning token. */
+.sw-field__input.border-amber-500 {
+  border-color: var(--sw-warning);
 }
 
 .sw-field__error {
@@ -226,10 +263,11 @@ input {
 
 .sw-button:disabled {
   cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .sw-button--primary:disabled {
-  background: #2639bf;
+  background: var(--sw-accent-strong);
 }
 
 .sw-button--secondary:disabled,
@@ -239,7 +277,7 @@ input {
 }
 
 .sw-button--danger:disabled {
-  background: #a72b25;
+  background: var(--sw-danger-strong);
 }
 
 .sw-button--primary {
@@ -248,7 +286,7 @@ input {
 }
 
 .sw-button--primary:hover:not(:disabled) {
-  background: #2639bf;
+  background: var(--sw-accent-strong);
 }
 
 .sw-button--secondary {
@@ -267,7 +305,7 @@ input {
 }
 
 .sw-button--ghost:hover:not(:disabled) {
-  background: #eef0ff;
+  background: var(--sw-accent-tint);
 }
 
 .sw-button--danger {
@@ -276,17 +314,14 @@ input {
 }
 
 .sw-button--danger:hover:not(:disabled) {
-  background: #a72b25;
+  background: var(--sw-danger-strong);
 }
 
 .sw-button--full {
   width: 100%;
 }
 
-.auth-switch {
-  margin: var(--sw-space-4) 0 0;
-  text-align: center;
-}
+/* ---------- Status, loading, empty, error ---------- */
 
 .sw-badge {
   display: inline-flex;
@@ -298,6 +333,7 @@ input {
   font-size: var(--sw-text-xs);
   font-weight: 600;
   line-height: 1.2;
+  white-space: nowrap;
 }
 
 .sw-badge--neutral {
@@ -328,6 +364,13 @@ input {
   border-radius: var(--sw-radius-control);
   background: #e9ecf1;
   animation: sw-pulse 1.4s ease-in-out infinite;
+}
+
+.sw-loading {
+  display: grid;
+  width: 100%;
+  gap: var(--sw-space-3);
+  padding: var(--sw-space-6);
 }
 
 @keyframes sw-pulse {
@@ -376,6 +419,8 @@ input {
 .sw-error-state p:first-child {
   margin: 0;
 }
+
+/* ---------- Dialog ---------- */
 
 .sw-dialog-backdrop {
   position: fixed;
@@ -435,6 +480,247 @@ input {
   margin-top: var(--sw-space-4);
 }
 
+/* ---------- App shell ---------- */
+
+.sw-skip-link {
+  position: absolute;
+  z-index: 100;
+  top: -100px;
+  left: var(--sw-space-4);
+  padding: var(--sw-space-2) var(--sw-space-4);
+  border-radius: var(--sw-radius-control);
+  background: var(--sw-ink);
+  color: var(--sw-surface);
+  font-size: var(--sw-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sw-skip-link:focus {
+  top: var(--sw-space-4);
+}
+
+.sw-shell {
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--sw-paper);
+  color: var(--sw-ink);
+  font-family: var(--sw-font-sans);
+}
+
+.sw-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--sw-space-2);
+  color: var(--sw-ink);
+  font-size: var(--sw-text-base);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+}
+
+.sw-sidebar {
+  display: none;
+}
+
+.sw-mobilebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sw-space-3);
+  padding: var(--sw-space-2) var(--sw-space-4);
+  border-bottom: 1px solid var(--sw-line);
+  background: var(--sw-surface);
+}
+
+.sw-main {
+  min-width: 0;
+  padding: var(--sw-space-4);
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+
+.sw-main:focus {
+  outline: none;
+}
+
+.sw-nav-list {
+  display: grid;
+  gap: var(--sw-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sw-nav-link {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: var(--sw-space-3);
+  padding: 0 var(--sw-space-3);
+  border-radius: var(--sw-radius-control);
+  color: var(--sw-ink-muted);
+  font-size: var(--sw-text-sm);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sw-nav-link:hover {
+  background: var(--sw-paper);
+  color: var(--sw-ink);
+}
+
+.sw-nav-link[aria-current="page"] {
+  background: var(--sw-accent-tint);
+  color: var(--sw-accent);
+}
+
+.sw-tabbar {
+  position: fixed;
+  z-index: 40;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--sw-line);
+  background: var(--sw-surface);
+}
+
+.sw-tab {
+  display: flex;
+  min-height: 64px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sw-space-1);
+  color: var(--sw-ink-muted);
+  font-size: var(--sw-text-xs);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.sw-tab[aria-current="page"] {
+  color: var(--sw-accent);
+}
+
+.sw-tab__bubble {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--sw-accent);
+  color: var(--sw-surface);
+}
+
+.sw-tab--action {
+  color: var(--sw-ink);
+}
+
+@media (min-width: 768px) {
+  .sw-shell {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+  }
+
+  .sw-sidebar {
+    position: sticky;
+    top: 0;
+    display: flex;
+    height: 100vh;
+    height: 100svh;
+    flex-direction: column;
+    gap: var(--sw-space-6);
+    padding: var(--sw-space-6) var(--sw-space-4);
+    border-right: 1px solid var(--sw-line);
+    background: var(--sw-surface);
+  }
+
+  .sw-sidebar__footer {
+    display: grid;
+    gap: var(--sw-space-3);
+    margin-top: auto;
+  }
+
+  .sw-mobilebar,
+  .sw-tabbar {
+    display: none;
+  }
+
+  .sw-main {
+    padding: var(--sw-space-8);
+  }
+}
+
+/* ---------- Dashboard & lists ---------- */
+
+.sw-hero-amount {
+  margin: 0;
+  font-size: clamp(var(--sw-text-xl), 9vw, var(--sw-text-2xl));
+  font-weight: 700;
+  letter-spacing: -0.035em;
+  line-height: 1.1;
+}
+
+.sw-swatch {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 3px;
+}
+
+.sw-cat-row,
+.sw-row-link {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: var(--sw-space-3);
+  padding: var(--sw-space-2) var(--sw-space-1);
+  border: 0;
+  border-radius: var(--sw-radius-control);
+  background: transparent;
+  color: inherit;
+  font-size: var(--sw-text-sm);
+  text-align: left;
+  text-decoration: none;
+}
+
+.sw-cat-row--action,
+.sw-row-link {
+  cursor: pointer;
+}
+
+.sw-cat-row--action:hover,
+.sw-row-link:hover {
+  background: var(--sw-surface);
+}
+
+.sw-row-link {
+  justify-content: space-between;
+  min-height: 60px;
+  font-size: var(--sw-text-base);
+}
+
+.sw-dropzone {
+  display: block;
+  width: 100%;
+  padding: var(--sw-space-6);
+  border: 2px dashed var(--sw-border-strong);
+  border-radius: var(--sw-radius-panel);
+  background: var(--sw-surface);
+  color: var(--sw-ink-muted);
+  font-size: var(--sw-text-sm);
+  text-align: center;
+  cursor: pointer;
+}
+
+.sw-dropzone:hover {
+  background: var(--sw-paper);
+}
+
 @media (max-width: 480px) {
   .auth-panel {
     padding: var(--sw-space-5);
@@ -450,3 +736,7 @@ input {
     animation: none;
   }
 }
+
+/* Utilities last, so a Tailwind class (w-auto, hover:border-line-strong, ...)
+   can always override a component class above. */
+@tailwind utilities;
