@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { useFieldArray, useForm, type FieldPath } from "react-hook-form";
+import {
+  useFieldArray,
+  useForm,
+  useWatch,
+  type FieldPath,
+} from "react-hook-form";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { apiRequest, getAccessToken } from "../lib/api";
 import type { Category, ReceiptReview, ReceiptWarning } from "../types/receipt";
 import {
+  Badge,
   Button,
   Dialog,
   ErrorState,
@@ -14,6 +20,7 @@ import {
   Panel,
   Select,
 } from "../components/ui";
+import { formatRupiah } from "../lib/format";
 
 const baseUrl =
   (import.meta.env.VITE_API_URL as string | undefined) ?? "/api/v1";
@@ -177,6 +184,8 @@ export function ReceiptReviewPage() {
     },
   });
   const itemFields = useFieldArray({ control, name: "items" });
+  const watchedItems = useWatch({ control, name: "items" });
+  const watchedTotal = useWatch({ control, name: "totalAmount" });
 
   const receiptQuery = useQuery({
     queryKey: ["receipt", id],
@@ -427,6 +436,18 @@ export function ReceiptReviewPage() {
   const lowConfidence = (field: "merchant" | "date" | "total") =>
     isLowConfidence(receipt?.latestOcr?.fields[field]?.confidence);
   const blockingErrors = hasBlockingWarning(receipt?.warnings ?? []);
+  const itemValues = watchedItems ?? [];
+  const itemsSum = itemValues.reduce((sum, item) => {
+    const amount = Number(item?.lineTotal);
+    return sum + (Number.isFinite(amount) ? amount : 0);
+  }, 0);
+  const totalText = (watchedTotal ?? "").trim();
+  const totalValue =
+    totalText !== "" && Number.isFinite(Number(totalText))
+      ? Number(totalText)
+      : null;
+  const totalMismatch =
+    itemValues.length > 0 && totalValue !== null && itemsSum !== totalValue;
 
   const startPan = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
@@ -475,6 +496,19 @@ export function ReceiptReviewPage() {
 
   const fieldClass = (field: "merchant" | "date" | "total") =>
     lowConfidence(field) ? lowConfidenceClass : "";
+  const uncertainBadge = (field: "merchant" | "date" | "total") =>
+    lowConfidence(field) ? <Badge tone="warning">Perlu dicek</Badge> : null;
+  const confirmReasons: string[] = [];
+  if (receipt.status === "CONFIRMED") {
+    confirmReasons.push("This receipt is already confirmed.");
+  }
+  if (blockingErrors) {
+    confirmReasons.push("Fix the errors listed above the form.");
+  }
+  if (isDirty) confirmReasons.push("Save your changes first.");
+  if (Object.keys(errors).length > 0) {
+    confirmReasons.push("Fix the highlighted fields.");
+  }
   const availableEngines = Array.from(
     new Set(
       ["tesseract", receipt.latestOcr?.engine].filter(
@@ -592,7 +626,7 @@ export function ReceiptReviewPage() {
         onSubmit={onSubmit}
         className="grid items-start gap-4 lg:grid-cols-2"
       >
-        <Panel className="p-3">
+        <Panel className="p-3 lg:sticky lg:top-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">Receipt image</h2>
             <label className="flex items-center gap-2 text-sm">
@@ -639,8 +673,25 @@ export function ReceiptReviewPage() {
             </span>
           </div>
           <div
-            aria-label="Receipt image viewer"
-            className="flex h-[60vh] min-h-80 touch-none items-center justify-center overflow-hidden rounded-lg bg-slate-100"
+            role="group"
+            tabIndex={0}
+            aria-label="Receipt image viewer. Use plus and minus to zoom and the arrow keys to move the image."
+            onKeyDown={(event) => {
+              const step = 40;
+              if (event.key === "+" || event.key === "=") adjustZoom(0.25);
+              else if (event.key === "-") adjustZoom(-0.25);
+              else if (event.key === "ArrowLeft")
+                setPan((p) => ({ x: p.x + step, y: p.y }));
+              else if (event.key === "ArrowRight")
+                setPan((p) => ({ x: p.x - step, y: p.y }));
+              else if (event.key === "ArrowUp")
+                setPan((p) => ({ x: p.x, y: p.y + step }));
+              else if (event.key === "ArrowDown")
+                setPan((p) => ({ x: p.x, y: p.y - step }));
+              else return;
+              event.preventDefault();
+            }}
+            className="flex h-[45vh] min-h-72 touch-none items-center justify-center overflow-hidden rounded-lg bg-slate-100 lg:h-[70vh]"
             onPointerDown={startPan}
             onPointerMove={movePan}
             onPointerUp={stopPan}
@@ -678,6 +729,7 @@ export function ReceiptReviewPage() {
           <div className="space-y-4">
             <FormField
               label="Merchant name"
+              badge={uncertainBadge("merchant")}
               error={errors.merchantName?.message}
             >
               <Input
@@ -688,6 +740,7 @@ export function ReceiptReviewPage() {
             </FormField>
             <FormField
               label="Purchase date"
+              badge={uncertainBadge("date")}
               error={errors.purchaseDate?.message}
             >
               <Input
@@ -699,6 +752,7 @@ export function ReceiptReviewPage() {
             </FormField>
             <FormField
               label="Total amount (IDR)"
+              badge={uncertainBadge("total")}
               error={errors.totalAmount?.message}
             >
               <Input
@@ -763,86 +817,112 @@ export function ReceiptReviewPage() {
                   Add item
                 </Button>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b text-xs text-slate-500">
-                      <th className="py-2 pr-2">Name</th>
-                      <th className="py-2 pr-2">Qty</th>
-                      <th className="py-2 pr-2">Unit price</th>
-                      <th className="py-2 pr-2">Line total</th>
-                      <th className="py-2">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {itemFields.fields.map((item, index) => {
-                      const itemConfidence =
-                        receipt.latestOcr?.fields.items?.[index]?.confidence;
-                      const itemClass = isLowConfidence(itemConfidence)
-                        ? lowConfidenceClass
-                        : "";
-                      return (
-                        <tr key={item.id} className="border-b">
-                          <td className="py-2 pr-2">
-                            <Input
-                              aria-label={`Item ${index + 1} name`}
-                              className={itemClass}
-                              {...register(`items.${index}.name`)}
-                            />
-                          </td>
-                          <td className="py-2 pr-2">
-                            <Input
-                              aria-label={`Item ${index + 1} quantity`}
-                              type="number"
-                              step="any"
-                              className={itemClass}
-                              {...register(`items.${index}.qty`)}
-                            />
-                          </td>
-                          <td className="py-2 pr-2">
-                            <Input
-                              aria-label={`Item ${index + 1} unit price`}
-                              type="number"
-                              step="1"
-                              className={itemClass}
-                              {...register(`items.${index}.unitPrice`)}
-                            />
-                          </td>
-                          <td className="py-2 pr-2">
-                            <Input
-                              aria-label={`Item ${index + 1} line total`}
-                              type="number"
-                              step="1"
-                              min="0"
-                              className={itemClass}
-                              {...register(`items.${index}.lineTotal`)}
-                            />
-                          </td>
-                          <td className="py-2">
-                            <Button
-                              aria-label={`Remove item ${index + 1}`}
-                              variant="danger"
-                              onClick={() => itemFields.remove(index)}
-                            >
-                              Remove
-                            </Button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {itemFields.fields.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={5}
-                          className="py-4 text-center text-slate-500"
+              <ul
+                aria-label="Items"
+                className="m-0 list-none space-y-3 p-0"
+              >
+                {itemFields.fields.map((item, index) => {
+                  const uncertain = isLowConfidence(
+                    receipt.latestOcr?.fields.items?.[index]?.confidence,
+                  );
+                  const itemClass = uncertain ? lowConfidenceClass : "";
+                  return (
+                    <li
+                      key={item.id}
+                      className="rounded-panel border border-line p-3"
+                    >
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                        <label className="col-span-2 block text-xs font-semibold sm:col-span-3">
+                          <span className="mb-1 flex items-center gap-2">
+                            Name
+                            {uncertain && (
+                              <Badge tone="warning">Perlu dicek</Badge>
+                            )}
+                          </span>
+                          <Input
+                            aria-label={`Item ${index + 1} name`}
+                            className={itemClass}
+                            {...register(`items.${index}.name`)}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold">
+                          <span className="mb-1 block">Qty</span>
+                          <Input
+                            aria-label={`Item ${index + 1} quantity`}
+                            type="number"
+                            step="any"
+                            className={itemClass}
+                            {...register(`items.${index}.qty`)}
+                          />
+                        </label>
+                        <label className="block text-xs font-semibold">
+                          <span className="mb-1 block">Unit price</span>
+                          <Input
+                            aria-label={`Item ${index + 1} unit price`}
+                            type="number"
+                            step="1"
+                            className={itemClass}
+                            {...register(`items.${index}.unitPrice`)}
+                          />
+                        </label>
+                        <label className="col-span-2 block text-xs font-semibold sm:col-span-1">
+                          <span className="mb-1 block">Line total</span>
+                          <Input
+                            aria-label={`Item ${index + 1} line total`}
+                            type="number"
+                            step="1"
+                            min="0"
+                            className={itemClass}
+                            {...register(`items.${index}.lineTotal`)}
+                          />
+                        </label>
+                      </div>
+                      <div className="mt-2 flex justify-end">
+                        <Button
+                          aria-label={`Remove item ${index + 1}`}
+                          variant="danger"
+                          onClick={() => itemFields.remove(index)}
                         >
-                          No items. Add one if needed.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+                          Remove
+                        </Button>
+                      </div>
+                    </li>
+                  );
+                })}
+                {itemFields.fields.length === 0 && (
+                  <li className="py-4 text-center text-sw-sm text-ink-muted">
+                    No items. Add one if needed.
+                  </li>
+                )}
+              </ul>
+              {itemValues.length > 0 && (
+                <div className="mt-3 space-y-2" aria-live="polite">
+                  <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sw-sm">
+                    <dt className="text-ink-muted">Items add up to</dt>
+                    <dd className="sw-money m-0 text-right font-semibold">
+                      {formatRupiah(itemsSum)}
+                    </dd>
+                    <dt className="text-ink-muted">Receipt total</dt>
+                    <dd className="sw-money m-0 text-right font-semibold">
+                      {totalValue === null ? "Not set" : formatRupiah(totalValue)}
+                    </dd>
+                  </dl>
+                  {totalMismatch && totalValue !== null && (
+                    <p className="sw-callout sw-callout--warning m-0" role="status">
+                      <strong>Totals do not match.</strong> The items add up to{" "}
+                      {formatRupiah(itemsSum)} but the receipt total is{" "}
+                      {formatRupiah(totalValue)} (difference{" "}
+                      {formatRupiah(Math.abs(itemsSum - totalValue))}). Check the
+                      item amounts or the total before confirming.
+                    </p>
+                  )}
+                  {!totalMismatch && totalValue !== null && (
+                    <p className="sw-callout sw-callout--success m-0">
+                      Items match the receipt total.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -864,19 +944,22 @@ export function ReceiptReviewPage() {
             </div>
           )}
           <div className="mt-5 flex flex-wrap gap-2">
-            <Button type="submit" disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? "Saving..." : "Save"}
-            </Button>
             <Button
-              disabled={
-                blockingErrors ||
-                isDirty ||
-                confirmMutation.isPending ||
-                receipt.status === "CONFIRMED"
+              aria-describedby={
+                confirmReasons.length > 0 ? "confirm-reasons" : undefined
               }
+              className="w-full sm:w-auto"
+              disabled={confirmReasons.length > 0 || confirmMutation.isPending}
               onClick={() => confirmMutation.mutate()}
             >
-              {confirmMutation.isPending ? "Confirming..." : "Confirm receipt"}
+              {confirmMutation.isPending ? "Mengonfirmasi..." : "Konfirmasi"}
+            </Button>
+            <Button
+              type="submit"
+              variant="secondary"
+              disabled={saveMutation.isPending}
+            >
+              {saveMutation.isPending ? "Saving..." : "Save"}
             </Button>
             <Button
               variant="secondary"
@@ -889,6 +972,18 @@ export function ReceiptReviewPage() {
               Reprocess
             </Button>
           </div>
+          {confirmReasons.length > 0 && (
+            <div id="confirm-reasons" className="mt-3 text-sw-sm text-ink-muted">
+              <p className="m-0 font-semibold text-ink">
+                Konfirmasi is unavailable:
+              </p>
+              <ul className="m-0 list-disc pl-5">
+                {confirmReasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </Panel>
       </form>
 
@@ -951,16 +1046,21 @@ export function ReceiptReviewPage() {
 
 function FormField({
   label,
+  badge,
   error,
   children,
 }: {
   label: string;
+  badge?: React.ReactNode;
   error?: string;
   children: React.ReactNode;
 }) {
   return (
     <label className="block text-sm font-medium">
-      <span className="mb-1 block">{label}</span>
+      <span className="mb-1 flex items-center gap-2">
+        {label}
+        {badge}
+      </span>
       {children}
       {error && (
         <span role="alert" className="mt-1 block text-xs text-red-700">

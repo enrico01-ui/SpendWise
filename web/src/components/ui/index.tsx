@@ -2,7 +2,6 @@ import {
   useEffect,
   useId,
   useRef,
-  type ButtonHTMLAttributes,
   type ComponentProps,
   type HTMLAttributes,
   type InputHTMLAttributes,
@@ -12,7 +11,7 @@ import { Link, type LinkProps } from "react-router-dom";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonProps = ComponentProps<"button"> & {
   variant?: ButtonVariant;
   fullWidth?: boolean;
 };

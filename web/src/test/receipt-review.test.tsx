@@ -94,8 +94,77 @@ describe("receipt review page", () => {
       "border-amber-500",
     );
     expect(
-      screen.getByRole("button", { name: "Confirm receipt" }),
+      screen.getByRole("button", { name: "Konfirmasi" }),
     ).toBeDisabled();
+    expect(screen.getAllByText("Perlu dicek")).toHaveLength(1);
+    expect(
+      screen.getByText("Fix the errors listed above the form."),
+    ).toBeInTheDocument();
+  });
+
+  it("compares the items sum with the receipt total and explains why confirm is disabled", async () => {
+    const user = userEvent.setup();
+    const withItems: ReceiptReview = {
+      ...receipt,
+      warnings: [],
+      items: [
+        {
+          id: "item-1",
+          name: "Milk",
+          qty: 1,
+          unitPrice: 5000,
+          lineTotal: 5000,
+          categoryId: null,
+        },
+      ],
+      latestOcr: {
+        engine: "tesseract",
+        fields: {
+          merchant: { value: "Corner shop", confidence: 0.95 },
+          date: { value: "2026-12-01", confidence: 0.95 },
+          total: { value: 12500, confidence: 0.95 },
+          items: [{ confidence: 0.5 }],
+        },
+        durationMs: 200,
+      },
+    };
+    api.request.mockImplementation((path: string) => {
+      if (path === "/receipts/receipt-1") return Promise.resolve(withItems);
+      if (path === "/categories") return Promise.resolve([]);
+      return Promise.reject(new Error(`Unexpected request: ${path}`));
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    const router = createMemoryRouter(
+      [{ path: "/receipts/:id/review", element: <ReceiptReviewPage /> }],
+      { initialEntries: ["/receipts/receipt-1/review"] },
+    );
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByRole("heading", { name: "Review receipt" });
+    expect(await screen.findByText("Totals do not match.")).toBeInTheDocument();
+    expect(screen.getByText(/difference Rp 7\.500/)).toBeInTheDocument();
+    expect(screen.getAllByText("Perlu dicek")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Konfirmasi" })).toBeEnabled();
+
+    const lineTotal = screen.getByRole("spinbutton", {
+      name: "Item 1 line total",
+    });
+    await user.clear(lineTotal);
+    await user.type(lineTotal, "12500");
+
+    expect(
+      await screen.findByText("Items match the receipt total."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Totals do not match.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Konfirmasi" })).toBeDisabled();
+    expect(screen.getByText("Save your changes first.")).toBeInTheDocument();
   });
 
   it("saves field edits through PATCH and replaces items through PUT", async () => {

@@ -737,6 +737,35 @@ select {
   }
 }
 
+.sw-dropzone {
+  cursor: default;
+}
+
+.sw-dropzone--active {
+  border-color: var(--sw-accent);
+  background: var(--sw-accent-tint);
+}
+
+.sw-callout {
+  padding: var(--sw-space-3) var(--sw-space-4);
+  border: 1px solid;
+  border-radius: var(--sw-radius-control);
+  font-size: var(--sw-text-sm);
+  line-height: 1.5;
+}
+
+.sw-callout--warning {
+  border-color: var(--sw-warning);
+  background: #fff3dc;
+  color: #70430b;
+}
+
+.sw-callout--success {
+  border-color: var(--sw-success);
+  background: #e7f4ed;
+  color: #155d3b;
+}
+
 /* Utilities last, so a Tailwind class (w-auto, hover:border-line-strong, ...)
    can always override a component class above. */
 @tailwind utilities;
